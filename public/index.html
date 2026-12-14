@@ -3,72 +3,101 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>HITAROUND — 2v2 Tower Clash</title>
+  <meta name="theme-color" content="#0a0d0a" />
+  <title>HITAROUND // 8-BIT WAR CONSOLE</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <div id="app-shell">
     <div id="game-frame">
-      <canvas id="game-canvas"></canvas>
+      <!-- COMBAT VIEWPORT -->
+      <div id="viewport-wrap">
+        <canvas id="game-canvas"></canvas>
 
-      <!-- IN-GAME HUD -->
-      <div id="hud-overlay" class="hidden">
-        <div class="hud-top">
-          <div class="hud-team hud-blue">
-            <span class="hud-team-score" id="hud-score-blue">0</span>
-            <div class="hud-bars">
-              <div class="hp-pill"><div id="hp-bar-0" class="hp-fill blue"></div></div>
-              <div class="hp-pill"><div id="hp-bar-1" class="hp-fill blue"></div></div>
+        <!-- TOP IN-MATCH TACTICAL STRIP -->
+        <div id="hud-overlay" class="hidden">
+          <div class="hud-top">
+            <div class="hud-team hud-blue">
+              <span class="hud-team-score" id="hud-score-blue">0</span>
+              <div class="hud-bars">
+                <div class="hp-pill"><div id="hp-bar-0" class="hp-fill blue"></div></div>
+                <div class="hp-pill"><div id="hp-bar-1" class="hp-fill blue"></div></div>
+              </div>
+            </div>
+
+            <div class="hud-center">
+              <div class="hud-round" id="hud-round">RAUND 1</div>
+              <div class="hud-stage-tag" id="hud-stage-name">1. SARI TAŞ KALE</div>
+            </div>
+
+            <div class="hud-team hud-red">
+              <div class="hud-bars">
+                <div class="hp-pill"><div id="hp-bar-2" class="hp-fill red"></div></div>
+                <div class="hp-pill"><div id="hp-bar-3" class="hp-fill red"></div></div>
+              </div>
+              <span class="hud-team-score" id="hud-score-red">0</span>
             </div>
           </div>
 
-          <div class="hud-center">
-            <div class="hud-round" id="hud-round">RAUND 1</div>
-            <div class="hud-stage-tag" id="hud-stage-name">1. Sarı Taş Kale</div>
+          <div id="hud-round-banner" class="hud-banner hidden"></div>
+          <div id="hud-control-hint" class="hud-hint"></div>
+        </div>
+      </div>
+
+      <!-- STABLE DOCKED BOTTOM 8-BIT WAR CONSOLE (IN-GAME) -->
+      <div id="war-console" class="hidden">
+        <div class="console-row top-strip">
+          <button id="btn-quit-match" class="console-exit" title="Exit">✕</button>
+
+          <div class="weapon-rack">
+            <button id="btn-wpn-prev" class="rack-arrow">◀</button>
+            <div class="rack-readout">
+              <span id="hud-weapon-name">M4A1 CARBINE</span>
+              <span id="hud-ammo-text">15/15</span>
+            </div>
+            <button id="btn-wpn-next" class="rack-arrow">▶</button>
           </div>
 
-          <div class="hud-team hud-red">
-            <div class="hud-bars">
-              <div class="hp-pill"><div id="hp-bar-2" class="hp-fill red"></div></div>
-              <div class="hp-pill"><div id="hp-bar-3" class="hp-fill red"></div></div>
-            </div>
-            <span class="hud-team-score" id="hud-score-red">0</span>
+          <button id="btn-plate" class="console-key plate-key">
+            <span class="key-code" data-i18n="plateBtn">ZIRH PLAKA</span>
+            <span class="key-status" id="cd-plate">HAZIR</span>
+          </button>
+
+          <div class="status-led-box">
+            <span id="hud-state-badge" class="badge">SİPERDE</span>
+            <span id="hud-skill-badge" class="badge subtle">⚡0.34s</span>
           </div>
         </div>
 
-        <div id="hud-round-banner" class="hud-banner hidden"></div>
-
-        <div class="hud-bottom">
-          <button id="btn-quit-match" class="hud-mini-btn" title="Exit">✕</button>
-
-          <div class="hud-status-cluster">
-            <div class="hud-weapon-pill" id="hud-weapon-info">
-              <span id="hud-weapon-name">Piyade Tüfeği</span>
-              <span id="hud-ammo-text">12/12</span>
-            </div>
-            <div class="hud-sub-stats">
-              <span id="hud-state-badge" class="badge">SİPERDE</span>
-              <span id="hud-skill-badge" class="badge subtle">⚡ 0.34s</span>
-            </div>
-          </div>
-
-          <button id="btn-gadget" class="gadget-fab">
-            <span id="hud-gadget-icon">💣</span>
-            <span id="hud-gadget-cd" class="gadget-cd">HAZIR</span>
+        <div class="console-row ordnance-deck">
+          <button id="btn-ord-frag" class="console-key ord-key" data-ord="frag">
+            <span class="key-led"></span>
+            <span class="key-code" data-i18n="fragBtn">M67 BOMBA</span>
+            <span class="key-status" id="cd-frag">HAZIR</span>
+          </button>
+          <button id="btn-ord-smoke" class="console-key ord-key" data-ord="smoke">
+            <span class="key-led"></span>
+            <span class="key-code" data-i18n="smokeBtn">M18 SİS</span>
+            <span class="key-status" id="cd-smoke">HAZIR</span>
+          </button>
+          <button id="btn-ord-gas" class="console-key ord-key" data-ord="teargas">
+            <span class="key-led"></span>
+            <span class="key-code" data-i18n="gasBtn">CS GAZ</span>
+            <span class="key-status" id="cd-teargas">HAZIR</span>
+          </button>
+          <button id="btn-ord-airstrike" class="console-key ord-key airstrike-key" data-ord="airstrike">
+            <span class="key-led"></span>
+            <span class="key-code" data-i18n="airstrikeBtn">HAVA SALD.</span>
+            <span class="key-status" id="cd-airstrike">1/1 HAZIR</span>
           </button>
         </div>
-
-        <div id="hud-control-hint" class="hud-hint"></div>
       </div>
 
       <!-- MENU / MODAL OVERLAYS -->
       <div id="ui-overlay">
-        <!-- Top Bar -->
         <header class="top-bar">
           <div class="brand-mini">
-            <span class="logo-dot"></span>
-            <span id="net-status-pill" class="net-pill">● <span id="online-count">1</span> Çevrimiçi</span>
+            <span id="net-status-pill" class="net-pill">● <span id="online-count">1</span> BAĞLI</span>
           </div>
           <div class="top-actions">
             <button id="btn-mute" class="icon-btn" aria-label="Sound">🔊</button>
@@ -79,41 +108,42 @@
         <!-- HOME SCREEN -->
         <section id="screen-home" class="screen active">
           <div class="hero-card">
+            <div class="console-tag">SYS://HITAROUND-MK8 // TAC-CONSOLE</div>
             <h1 class="game-title">HIT<span>AROUND</span></h1>
-            <p class="game-subtitle" data-i18n="subtitle">2v2 Kule Çatışması</p>
+            <p class="game-subtitle" data-i18n="subtitle">8-BİT TAKTİK KULE MUHAREBESİ</p>
 
             <div class="profile-strip">
               <input id="input-player-name" type="text" maxlength="18" class="name-input" />
               <div class="lvl-badge">
-                <span id="home-level">Svy 1</span>
+                <span id="home-level">SVY 1</span>
                 <div class="xp-bar"><div id="home-xp-fill" class="xp-fill"></div></div>
               </div>
-              <div class="coin-pill">🪙 <span id="home-coins">120</span></div>
+              <div class="coin-pill">[₵] <span id="home-coins">260</span></div>
             </div>
-            <div class="current-stage-chip" id="home-stage-chip">🏔️ 1. Sarı Taş Kale</div>
+            <div class="current-stage-chip" id="home-stage-chip">▸ 1. SARI TAŞ KALE</div>
           </div>
 
           <div class="menu-stack">
             <button id="btn-quickmatch" class="btn-primary big">
-              <span class="btn-title" data-i18n="quickmatch">GLOBAL HIZLI MAÇ</span>
-              <span class="btn-sub" data-i18n="quickmatchSub">Dünyadan oyuncular + akıllı AI</span>
+              <span class="btn-title" data-i18n="quickmatch">KÜRESEL HIZLI MAÇ</span>
+              <span class="btn-sub" data-i18n="quickmatchSub">Online 2v2 eşleşme + taktik AI</span>
             </button>
 
             <div class="btn-row">
               <button id="btn-rooms" class="btn-secondary">
                 <span class="btn-title" data-i18n="roomCreateJoin">ODA KUR / KATIL</span>
-                <span class="btn-sub" data-i18n="roomSub">Arkadaşla oyna veya AI seç</span>
+                <span class="btn-sub" data-i18n="roomSub">Takım & AI seçimi</span>
               </button>
               <button id="btn-solo" class="btn-accent">
                 <span class="btn-title" data-i18n="soloPlay">SOLO + AI</span>
-                <span class="btn-sub" data-i18n="soloSub">Anında 2v2 oyna</span>
+                <span class="btn-sub" data-i18n="soloSub">Anında cepheye gir</span>
               </button>
             </div>
 
             <div class="btn-row three">
-              <button id="btn-armory" class="btn-glass" data-i18n="armory">CEPHANELİK & SKİLL</button>
-              <button id="btn-map" class="btn-glass" data-i18n="stageMap">DÜNYA → GALAKSİ</button>
-              <button id="btn-leaderboard" class="btn-glass" data-i18n="leaderboard">LİDERLER</button>
+              <button id="btn-armory" class="btn-glass" data-i18n="armory">CEPHANELİK</button>
+              <button id="btn-map" class="btn-glass" data-i18n="stageMap">HARİTA [14]</button>
+              <button id="btn-leaderboard" class="btn-glass" data-i18n="leaderboard">SIRALAMA</button>
             </div>
           </div>
 
@@ -124,9 +154,9 @@
         <section id="screen-queue" class="screen">
           <div class="panel-card center-card">
             <div class="spinner-ring"></div>
-            <h2 data-i18n="searchingMatch">RAKİP ARANIYOR...</h2>
+            <h2 data-i18n="searchingMatch">FREKANS TARANIYOR...</h2>
             <p id="queue-status-text" data-i18n="searchingDesc">Dünyadan oyuncular eşleştiriliyor</p>
-            <button id="btn-cancel-queue" class="btn-glass" data-i18n="cancel">İptal</button>
+            <button id="btn-cancel-queue" class="btn-glass" data-i18n="cancel">İPTAL</button>
           </div>
         </section>
 
@@ -134,15 +164,15 @@
         <section id="screen-room" class="screen">
           <div class="panel-card scroll-panel">
             <div class="panel-header">
-              <h2 data-i18n="roomLobby">ODA LOBİSİ</h2>
-              <button class="btn-close" data-back="home" data-i18n="back">Geri</button>
+              <h2 data-i18n="roomLobby">OPERASYON ODASI</h2>
+              <button class="btn-close" data-back="home" data-i18n="back">GERİ</button>
             </div>
 
             <div id="room-entry-box" class="room-entry">
-              <button id="btn-create-room" class="btn-primary" data-i18n="createNewRoom">Yeni Oda Kur</button>
+              <button id="btn-create-room" class="btn-primary" data-i18n="createNewRoom">YENİ ODA KUR</button>
               <div class="join-row">
-                <input id="input-room-code" type="text" maxlength="6" placeholder="KOD (örn: AB12)" class="code-input" />
-                <button id="btn-join-room" class="btn-secondary" data-i18n="join">Katıl</button>
+                <input id="input-room-code" type="text" maxlength="6" placeholder="KOD" class="code-input" />
+                <button id="btn-join-room" class="btn-secondary" data-i18n="join">KATIL</button>
               </div>
               <p id="room-error-msg" class="error-text"></p>
             </div>
@@ -150,73 +180,73 @@
             <div id="room-active-box" class="hidden">
               <div class="room-code-bar">
                 <div>
-                  <small data-i18n="roomCode">ODA KODU</small>
+                  <small data-i18n="roomCode">ODA FREKANSI</small>
                   <strong id="room-code-display">----</strong>
                 </div>
-                <button id="btn-copy-invite" class="btn-glass small" data-i18n="copyInvite">Davet Linki</button>
+                <button id="btn-copy-invite" class="btn-glass small" data-i18n="copyInvite">DAVET LİNKİ</button>
               </div>
 
               <div class="room-settings-row">
                 <label>
-                  <span data-i18n="stageSelect">Bölüm</span>
+                  <span data-i18n="stageSelect">CEPHE</span>
                   <select id="room-stage-select"></select>
                 </label>
                 <label>
                   <span>AI</span>
                   <select id="room-ai-diff">
-                    <option value="easy" data-i18n="aiDiffEasy">Kolay</option>
-                    <option value="medium" selected data-i18n="aiDiffMedium">Orta</option>
-                    <option value="hard" data-i18n="aiDiffHard">Zor</option>
+                    <option value="easy" data-i18n="aiDiffEasy">Acemi</option>
+                    <option value="medium" selected data-i18n="aiDiffMedium">Komando</option>
+                    <option value="hard" data-i18n="aiDiffHard">Elit</option>
                   </select>
                 </label>
               </div>
 
               <div class="teams-grid">
                 <div class="team-col">
-                  <h4 class="blue-text" data-i18n="teamBlue">MAVİ KULE</h4>
+                  <h4 class="blue-text" data-i18n="teamBlue">BİRİM ALFA</h4>
                   <div id="slot-card-0" class="slot-card"></div>
                   <div id="slot-card-1" class="slot-card"></div>
                 </div>
                 <div class="team-col">
-                  <h4 class="red-text" data-i18n="teamRed">KIRMIZI KULE</h4>
+                  <h4 class="red-text" data-i18n="teamRed">BİRİM BRAVO</h4>
                   <div id="slot-card-2" class="slot-card"></div>
                   <div id="slot-card-3" class="slot-card"></div>
                 </div>
               </div>
 
               <div class="room-footer">
-                <button id="btn-start-room" class="btn-primary" data-i18n="startMatch">MAÇI BAŞLAT</button>
-                <p id="room-wait-host" class="muted-note hidden" data-i18n="waitingHost">Oda kurucusu bekleniyor...</p>
-                <button id="btn-leave-room" class="btn-glass" data-i18n="leaveRoom">Odadan Çık</button>
+                <button id="btn-start-room" class="btn-primary" data-i18n="startMatch">OPERASYONU BAŞLAT</button>
+                <p id="room-wait-host" class="muted-note hidden" data-i18n="waitingHost">Komutan bekleniyor...</p>
+                <button id="btn-leave-room" class="btn-glass" data-i18n="leaveRoom">ODADAN AYRIL</button>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- ARMORY & SKILL SCREEN -->
+        <!-- ARMORY & GEAR SCREEN -->
         <section id="screen-armory" class="screen">
           <div class="panel-card scroll-panel">
             <div class="panel-header">
-              <h2 data-i18n="armoryTitle">CEPHANELİK & YETENEK</h2>
-              <div class="coin-pill">🪙 <span id="armory-coins">120</span></div>
-              <button class="btn-close" data-back="home" data-i18n="back">Geri</button>
+              <h2 data-i18n="armoryTitle">ASKERİ CEPHANELİK</h2>
+              <div class="coin-pill">[₵] <span id="armory-coins">260</span></div>
+              <button class="btn-close" data-back="home" data-i18n="back">GERİ</button>
             </div>
 
             <div class="skill-card">
               <div class="skill-info">
-                <strong data-i18n="skillTitle">Atağa Çıkış Hızı (Skill)</strong>
+                <strong data-i18n="skillTitle">ATAĞA ÇIKIŞ REFLEKSİ (SKİLL)</strong>
                 <p data-i18n="skillDesc">Siperden çıkıp nişan alma süresini kısaltır</p>
                 <div class="skill-meta">
-                  <span id="skill-level-label">Skill Svy 1</span> • <span id="skill-prep-label">0.34s</span>
+                  <span id="skill-level-label">SKİLL SVY 1/12</span> // <span id="skill-prep-label">0.34s</span>
                 </div>
               </div>
-              <button id="btn-upgrade-skill" class="btn-accent small">Geliştir</button>
+              <button id="btn-upgrade-skill" class="btn-accent small">GELİŞTİR</button>
             </div>
 
             <div class="tabs-bar">
-              <button class="tab-btn active" data-tab="weapons" data-i18n="tabWeapons">Silahlar</button>
-              <button class="tab-btn" data-tab="gadgets" data-i18n="tabGadgets">Gadgetlar</button>
-              <button class="tab-btn" data-tab="outfits" data-i18n="tabOutfits">Kıyafetler</button>
+              <button class="tab-btn active" data-tab="weapons" data-i18n="tabWeapons">SİLAHLAR</button>
+              <button class="tab-btn" data-tab="gear" data-i18n="tabGear">BOT→KASK</button>
+              <button class="tab-btn" data-tab="outfits" data-i18n="tabOutfits">ÜNİFORMA</button>
             </div>
 
             <div id="armory-list" class="armory-grid"></div>
@@ -228,12 +258,12 @@
           <div class="panel-card scroll-panel">
             <div class="panel-header">
               <h2 data-i18n="mapTitle">DÜNYA → GÖKYÜZÜ → GALAKSİ</h2>
-              <button class="btn-close" data-back="home" data-i18n="back">Geri</button>
+              <button class="btn-close" data-back="home" data-i18n="back">GERİ</button>
             </div>
             <p class="muted-note" data-i18n="mapDesc"></p>
             <label class="toggle-row">
               <input id="chk-free-preview" type="checkbox" />
-              <span data-i18n="freeSelectToggle">Tüm Temaları Önizle / Serbest Seçim</span>
+              <span data-i18n="freeSelectToggle">Tüm 14 Cepheyi Serbest Test Et</span>
             </label>
             <div id="stage-map-list" class="stage-ascent-list"></div>
           </div>
@@ -243,8 +273,8 @@
         <section id="screen-leaderboard" class="screen">
           <div class="panel-card scroll-panel">
             <div class="panel-header">
-              <h2 data-i18n="leaderboardTitle">KÜRESEL LİDER TABLOSU</h2>
-              <button class="btn-close" data-back="home" data-i18n="back">Geri</button>
+              <h2 data-i18n="leaderboardTitle">KÜRESEL SAVAŞ SIRALAMASI</h2>
+              <button class="btn-close" data-back="home" data-i18n="back">GERİ</button>
             </div>
             <div id="leaderboard-list" class="lb-list"></div>
           </div>
@@ -257,13 +287,13 @@
             <p id="result-score-line" class="result-score">2 - 0</p>
             <div class="rewards-box">
               <div><small data-i18n="xpEarned">Kazanılan XP</small><strong id="res-xp">+95</strong></div>
-              <div><small data-i18n="coinsEarned">Kazanılan Altın</small><strong id="res-coins">+85</strong></div>
+              <div><small data-i18n="coinsEarned">Savaş Kredisi</small><strong id="res-coins">+95</strong></div>
             </div>
             <div id="res-badges" class="res-badges"></div>
             <div class="result-actions">
-              <button id="btn-next-stage" class="btn-primary hidden" data-i18n="nextStage">SONRAKİ BÖLÜM</button>
-              <button id="btn-rematch" class="btn-accent" data-i18n="rematch">TEKRAR OYNA</button>
-              <button id="btn-res-home" class="btn-glass" data-i18n="mainMenu">ANA MENÜ</button>
+              <button id="btn-next-stage" class="btn-primary hidden" data-i18n="nextStage">SONRAKİ CEPHE</button>
+              <button id="btn-rematch" class="btn-accent" data-i18n="rematch">TEKRAR SAVAŞ</button>
+              <button id="btn-res-home" class="btn-glass" data-i18n="mainMenu">KOMUTA MERKEZİ</button>
             </div>
           </div>
         </section>

@@ -1,9 +1,10 @@
 import { WORLD_H, WORLD_W } from "./config.js";
 
 export class InputController {
-  constructor(canvas, onInput) {
+  constructor(canvas, onInput, onHotkey = null) {
     this.canvas = canvas;
     this.onInput = onInput;
+    this.onHotkey = onHotkey;
     this.enabled = false;
     this.team = 0;
     this.baseAimY = WORLD_H * 0.5;
@@ -134,6 +135,14 @@ export class InputController {
     if (e.code === "KeyF" || e.code === "KeyE") {
       this.onInput({ action: this._keyboardAction(), aimY: this.baseAimY, gadget: true });
       return;
+    }
+    if (this.onHotkey) {
+      if (e.code === "Digit1") return this.onHotkey("frag");
+      if (e.code === "Digit2") return this.onHotkey("smoke");
+      if (e.code === "Digit3") return this.onHotkey("teargas");
+      if (e.code === "Digit4") return this.onHotkey("airstrike");
+      if (e.code === "KeyR") return this.onHotkey("plate");
+      if (e.code === "KeyQ") return this.onHotkey("cycle_weapon");
     }
     this._emitKeyboard();
   }

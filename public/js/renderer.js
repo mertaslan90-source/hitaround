@@ -1,5 +1,8 @@
 import {
   FLOOR_YS,
+  PX_H,
+  PX_SCALE,
+  PX_W,
   TOWER_LEFT_X,
   TOWER_RIGHT_X,
   TOWER_RADIUS,
@@ -7,24 +10,47 @@ import {
   WORLD_W,
   getOutfit,
   getStage,
-  getWeapon,
 } from "./config.js";
 import { t } from "./i18n.js";
+import {
+  drawPixelBattleship,
+  drawPixelHelicopter,
+  drawPixelJet,
+  drawPixelSoldier,
+  drawPixelSpaceship,
+  drawPixelTank,
+} from "./pixelSprites.js";
+
+function p(v) {
+  return Math.round(v * PX_SCALE);
+}
 
 export class GameRenderer {
   constructor(canvas, towerTextures) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.towerTextures = towerTextures;
+
+    // Unified 8-bit pixel framebuffer (225x400)
+    this.pxCanvas = document.createElement("canvas");
+    this.pxCanvas.width = PX_W;
+    this.pxCanvas.height = PX_H;
+    this.pxCtx = this.pxCanvas.getContext("2d");
+    this.pxCtx.imageSmoothingEnabled = false;
+
     this.particles = [];
     this.casings = [];
     this.popups = [];
     this.ambient = [];
+    this.shootingStars = [];
+    this.bgExplosions = [];
+    this.lights = [];
     this.shake = 0;
     this.lastBiome = null;
-    this.thumbGesture = null; // { active, startX, startY, curX, curY, action }
+    this.thumbGesture = null;
     this.lang = "tr";
     this.localPlayerId = 0;
+    this.bgSpawnTimer = 0;
   }
 
   setLang(lang) {
@@ -45,6 +71,9 @@ export class GameRenderer {
     this.particles = [];
     this.casings = [];
     this.popups = [];
+    this.lights = [];
+    this.bgExplosions = [];
+    this.shootingStars = [];
     this.shake = 0;
     this.lastBiome = stage.biome;
     this._seedAmbient(stage);
@@ -52,14 +81,14 @@ export class GameRenderer {
 
   _seedAmbient(stage) {
     this.ambient = [];
-    const count = stage.particleType === "stars" || stage.particleType === "nebula" ? 55 : 28;
+    const count = stage.particleType === "stars" || stage.particleType === "nebula" ? 65 : 36;
     for (let i = 0; i < count; i++) {
       this.ambient.push({
-        x: Math.random() * WORLD_W,
-        y: Math.random() * WORLD_H,
-        vx: (Math.random() - 0.5) * 28,
-        vy: stage.particleType === "embers" || stage.particleType === "steam" ? -(18 + Math.random() * 35) : 16 + Math.random() * 38,
-        size: 1.5 + Math.random() * 3.5,
+        x: Math.random() * PX_W,
+        y: Math.random() * PX_H,
+        vx: (Math.random() - 0.5) * 14,
+        vy: stage.particleType === "embers" ? -(12 + Math.random() * 22) : 14 + Math.random() * 28,
+        size: 1,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -68,56 +97,90 @@ export class GameRenderer {
   handleEvent(evt, stageIndex) {
     const stage = getStage(stageIndex);
     if (evt.type === "shot") {
-      this._spawnMuzzleParticles(evt.x, evt.y, evt.dir, evt.color, evt.ammoType);
+      this._spawnMuzzleParticles(p(evt.x), p(evt.y), evt.dir, evt.color, evt.ammoType);
+      this.lights.push({
+        x: p(evt.x),
+        y: p(evt.y),
+        color: evt.ammoType === "plasma" ? "#78e0c8" : "#ffba52",
+        intensity: evt.ammoType === "explosive" || evt.ammoType === "rail" ? 0.95 : 0.55,
+        life: 0.14,
+        maxLife: 0.14,
+      });
       this.casings.push({
-        x: evt.x - evt.dir * 8,
-        y: evt.y + 4,
-        vx: -evt.dir * (40 + Math.random() * 45),
-        vy: -(75 + Math.random() * 45),
-        rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 14,
-        life: 0.9,
+        x: p(evt.x) - evt.dir * 4,
+        y: p(evt.y) + 2,
+        vx: -evt.dir * (20 + Math.random() * 22),
+        vy: -(36 + Math.random() * 22),
+        life: 0.8,
       });
       if (evt.ammoType === "explosive" || evt.ammoType === "rail") {
-        this.shake = Math.max(this.shake, 3.5);
+        this.shake = Math.max(this.shake, 4.5);
       }
     } else if (evt.type === "tower_decal") {
       this.towerTextures.stampDecal(evt.team, evt.y, evt.hitU, evt.ammoType, evt.strength, evt.craterRadius);
-      this._spawnImpactParticles(evt.x, evt.y, evt.ammoType, stage);
+      this._spawnImpactParticles(p(evt.x), p(evt.y), evt.ammoType, stage);
       if (evt.ammoType === "explosive") {
-        this.shake = Math.max(this.shake, 9);
-      }
-    } else if (evt.type === "hit") {
-      this.shake = Math.max(this.shake, 4.5);
-      this.popups.push({
-        x: evt.x,
-        y: evt.y - 8,
-        vy: -36,
-        text: evt.shielded ? `🛡️ -${evt.damage}` : `-${evt.damage}`,
-        color: evt.shielded ? "#38bdf8" : "#fef08a",
-        life: 0.95,
-      });
-      for (let i = 0; i < 8; i++) {
-        this.particles.push({
-          x: evt.x,
-          y: evt.y,
-          vx: (Math.random() - 0.5) * 130,
-          vy: (Math.random() - 0.5) * 130,
-          size: 2.5 + Math.random() * 2.5,
-          color: evt.shielded ? "#38bdf8" : "#fb7185",
-          gravity: 160,
-          life: 0.35 + Math.random() * 0.2,
-          maxLife: 0.55,
+        this.shake = Math.max(this.shake, 11);
+        this.lights.push({
+          x: p(evt.x),
+          y: p(evt.y),
+          color: "#ff9933",
+          intensity: 1.0,
+          life: 0.32,
+          maxLife: 0.32,
         });
       }
+    } else if (evt.type === "hit") {
+      this.shake = Math.max(this.shake, 5);
+      this.popups.push({
+        x: p(evt.x),
+        y: p(evt.y) - 4,
+        vy: -18,
+        text: evt.shielded ? `ARM -${evt.damage}` : `-${evt.damage}`,
+        color: evt.shielded ? "#a3d497" : "#ffd27a",
+        life: 0.95,
+      });
+    } else if (evt.type === "bleed" || evt.type === "bleed_drip") {
+      const bx = p(evt.x);
+      const by = p(evt.y);
+      const count = evt.type === "bleed" ? 10 : 3;
+      for (let i = 0; i < count; i++) {
+        this.particles.push({
+          x: bx,
+          y: by,
+          vx: (evt.dir || 0) * (10 + Math.random() * 35) + (Math.random() - 0.5) * 28,
+          vy: evt.type === "bleed" ? -(10 + Math.random() * 25) : 8 + Math.random() * 14,
+          size: 1,
+          color: i % 2 === 0 ? "#c92a2a" : "#7a1212",
+          gravity: 120,
+          life: 0.45 + Math.random() * 0.3,
+          maxLife: 0.75,
+        });
+      }
+      if (evt.type === "bleed" && evt.team !== undefined) {
+        this.towerTextures.stampBlood(evt.team, evt.y + 8, (Math.random() - 0.5) * 0.8);
+      }
+    } else if (evt.type === "gas_deploy") {
+      this._spawnGasBurst(p(evt.x), p(evt.y), evt.kind);
+    } else if (evt.type === "airstrike_call") {
+      this.shake = Math.max(this.shake, 6);
+      this.popups.push({
+        x: PX_W / 2,
+        y: 52,
+        vy: -6,
+        text: "CAS AIRSTRIKE!",
+        color: "#ff9b3d",
+        life: 1.5,
+        big: true,
+      });
     } else if (evt.type === "ko") {
       this.shake = Math.max(this.shake, 10);
       this.popups.push({
-        x: evt.x,
-        y: evt.y - 16,
-        vy: -26,
+        x: p(evt.x),
+        y: p(evt.y) - 8,
+        vy: -12,
         text: "K.O!",
-        color: "#f43f5e",
+        color: "#e04838",
         life: 1.4,
         big: true,
       });
@@ -125,116 +188,189 @@ export class GameRenderer {
   }
 
   _spawnMuzzleParticles(x, y, dir, color, ammoType) {
-    const count = ammoType === "buckshot" ? 9 : 5;
+    const count = ammoType === "buckshot" ? 9 : 4;
     for (let i = 0; i < count; i++) {
       this.particles.push({
         x,
         y,
-        vx: dir * (70 + Math.random() * 110),
-        vy: (Math.random() - 0.5) * 70,
-        size: 2 + Math.random() * 3,
-        color: i % 2 === 0 ? "#fef08a" : color,
-        gravity: 30,
-        life: 0.16 + Math.random() * 0.12,
-        maxLife: 0.28,
+        vx: dir * (35 + Math.random() * 55),
+        vy: (Math.random() - 0.5) * 35,
+        size: i % 2 === 0 ? 2 : 1,
+        color: i % 2 === 0 ? "#fff4c2" : color,
+        gravity: 16,
+        life: 0.16 + Math.random() * 0.1,
+        maxLife: 0.26,
       });
     }
   }
 
   _spawnImpactParticles(x, y, ammoType, stage) {
     const isBoom = ammoType === "explosive";
-    const count = isBoom ? 22 : 7;
-    const chipColor = ammoType === "plasma" ? "#22d3ee" : stage.towerLight;
+    const count = isBoom ? 26 : 6;
+    const chipColor = ammoType === "plasma" ? "#78e0c8" : stage.towerLight;
     for (let i = 0; i < count; i++) {
       this.particles.push({
         x,
         y,
-        vx: (Math.random() - 0.5) * (isBoom ? 220 : 120),
-        vy: (Math.random() - 0.7) * (isBoom ? 210 : 110),
-        size: isBoom ? 3 + Math.random() * 5 : 2 + Math.random() * 2.5,
-        color: isBoom && i % 2 === 0 ? "#fb923c" : chipColor,
-        gravity: isBoom ? 240 : 320,
-        life: isBoom ? 0.55 + Math.random() * 0.35 : 0.28 + Math.random() * 0.2,
-        maxLife: 0.9,
+        vx: (Math.random() - 0.5) * (isBoom ? 120 : 60),
+        vy: (Math.random() - 0.7) * (isBoom ? 115 : 55),
+        size: isBoom ? (i % 3 === 0 ? 3 : 2) : 1,
+        color: isBoom ? (i % 3 === 0 ? "#fff4c2" : i % 2 === 0 ? "#f97316" : "#3a3530") : chipColor,
+        gravity: isBoom ? 95 : 160,
+        life: isBoom ? 0.45 + Math.random() * 0.4 : 0.25 + Math.random() * 0.18,
+        maxLife: 0.85,
       });
     }
     if (isBoom) {
+      // Rising dark pixel smoke plumes after blast
+      for (let s = 0; s < 7; s++) {
+        this.particles.push({
+          x: x + (Math.random() - 0.5) * 14,
+          y: y + (Math.random() - 0.5) * 8,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -(16 + Math.random() * 22),
+          size: 4 + (s % 3),
+          color: s % 2 === 0 ? "#2b2a27" : "#4a4640",
+          gravity: -6,
+          life: 0.9 + Math.random() * 0.5,
+          maxLife: 1.4,
+        });
+      }
+    }
+  }
+
+  _spawnGasBurst(x, y, kind) {
+    const colA = kind === "teargas" ? "#9ba632" : "#9ea89e";
+    const colB = kind === "teargas" ? "#6c7522" : "#5e665e";
+    for (let i = 0; i < 14; i++) {
       this.particles.push({
-        x,
-        y,
-        vx: 0,
-        vy: 0,
-        size: 10,
-        ring: true,
-        color: "#fde047",
-        gravity: 0,
-        life: 0.32,
-        maxLife: 0.32,
+        x: x + (Math.random() - 0.5) * 12,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 32,
+        vy: -(8 + Math.random() * 18),
+        size: 3 + (i % 3),
+        color: i % 2 === 0 ? colA : colB,
+        gravity: -4,
+        life: 0.8 + Math.random() * 0.4,
+        maxLife: 1.2,
       });
     }
   }
 
-  stepEffects(dt, stage) {
-    this.shake = Math.max(0, this.shake - dt * 28);
+  stepEffects(dt, stage, time) {
+    this.shake = Math.max(0, this.shake - dt * 26);
+
+    // Periodic live background explosions / shooting stars
+    this.bgSpawnTimer -= dt;
+    if (this.bgSpawnTimer <= 0) {
+      if (stage.liveScene === "lunar_spacebattle" || stage.liveScene === "nebula_spacebattle") {
+        this.bgSpawnTimer = 0.7 + Math.random() * 1.1;
+        this.shootingStars.push({
+          x: Math.random() * PX_W,
+          y: Math.random() * (PX_H * 0.55),
+          vx: (Math.random() < 0.5 ? 1 : -1) * (95 + Math.random() * 85),
+          vy: 28 + Math.random() * 32,
+          life: 0.55,
+        });
+        if (Math.random() < 0.65) {
+          const ex = 30 + Math.random() * (PX_W - 60);
+          const ey = 65 + Math.random() * 180;
+          this.bgExplosions.push({ x: ex, y: ey, life: 0.55, maxLife: 0.55, color: "#ff9933" });
+          this.lights.push({ x: ex, y: ey, color: "#ff9933", intensity: 0.45, life: 0.25, maxLife: 0.25 });
+        }
+      } else if (stage.liveScene === "city_bombers" || stage.liveScene === "battleship_cannons") {
+        this.bgSpawnTimer = 1.2 + Math.random() * 1.4;
+        const ex = 65 + Math.random() * 95;
+        const ey = stage.liveScene === "battleship_cannons" ? 210 + Math.random() * 65 : 190 + Math.random() * 90;
+        this.bgExplosions.push({ x: ex, y: ey, life: 0.65, maxLife: 0.65, color: "#ff8c2b" });
+        this.lights.push({ x: ex, y: ey, color: "#ff9b3d", intensity: 0.55, life: 0.3, maxLife: 0.3 });
+      } else {
+        this.bgSpawnTimer = 1.8 + Math.random() * 1.5;
+        if (Math.random() < 0.55) {
+          const ex = 75 + Math.random() * 75;
+          const ey = 250 + Math.random() * 60;
+          this.bgExplosions.push({ x: ex, y: ey, life: 0.5, maxLife: 0.5, color: "#f59e0b" });
+          this.lights.push({ x: ex, y: ey, color: "#f59e0b", intensity: 0.35, life: 0.22, maxLife: 0.22 });
+        }
+      }
+    }
+
+    this.shootingStars = this.shootingStars.filter((s) => {
+      s.life -= dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      return s.life > 0;
+    });
+    this.bgExplosions = this.bgExplosions.filter((e) => {
+      e.life -= dt;
+      return e.life > 0;
+    });
+    this.lights = this.lights.filter((l) => {
+      l.life -= dt;
+      return l.life > 0;
+    });
 
     // Ambient atmosphere motion
     for (const a of this.ambient) {
       a.phase += dt * 2.2;
       if (stage.particleType === "rain") {
-        a.x -= 45 * dt;
-        a.y += 420 * dt;
+        a.x -= 48 * dt;
+        a.y += 220 * dt;
+      } else if (stage.particleType === "snow") {
+        a.x += Math.sin(a.phase) * 14 * dt;
+        a.y += 32 * dt;
       } else if (stage.particleType === "stars" || stage.particleType === "nebula") {
-        // Twinkle in place
+        // twinkle
       } else {
-        a.x += (a.vx + Math.sin(a.phase) * 12) * dt;
+        a.x += (a.vx + Math.sin(a.phase) * 8) * dt;
         a.y += a.vy * dt;
       }
-      if (a.y > WORLD_H + 10) {
-        a.y = -10;
-        a.x = Math.random() * WORLD_W;
-      } else if (a.y < -10) {
-        a.y = WORLD_H + 10;
-        a.x = Math.random() * WORLD_W;
+      if (a.y > PX_H + 5) {
+        a.y = -5;
+        a.x = Math.random() * PX_W;
+      } else if (a.y < -5) {
+        a.y = PX_H + 5;
+        a.x = Math.random() * PX_W;
       }
-      if (a.x < -10) a.x = WORLD_W + 10;
-      if (a.x > WORLD_W + 10) a.x = -10;
+      if (a.x < -5) a.x = PX_W + 5;
+      if (a.x > PX_W + 5) a.x = -5;
     }
 
-    // Active particles
-    const nextP = [];
-    for (const p of this.particles) {
-      p.life -= dt;
-      if (p.life <= 0) continue;
-      p.vy += p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      if (p.ring) p.size += 120 * dt;
-      nextP.push(p);
-    }
-    this.particles = nextP;
+    this.particles = this.particles.filter((pt) => {
+      pt.life -= dt;
+      if (pt.life <= 0) return false;
+      pt.vy += pt.gravity * dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      return true;
+    });
 
-    // Brass casings
-    const nextC = [];
-    for (const c of this.casings) {
+    this.casings = this.casings.filter((c) => {
       c.life -= dt;
-      if (c.life <= 0) continue;
-      c.vy += 380 * dt;
+      if (c.life <= 0) return false;
+      c.vy += 190 * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
-      c.rot += c.vrot * dt;
-      nextC.push(c);
-    }
-    this.casings = nextC;
+      return true;
+    });
 
-    // Floating damage / KO popups
-    const nextPop = [];
-    for (const pop of this.popups) {
+    this.popups = this.popups.filter((pop) => {
       pop.life -= dt;
-      if (pop.life <= 0) continue;
+      if (pop.life <= 0) return false;
       pop.y += pop.vy * dt;
-      nextPop.push(pop);
+      return true;
+    });
+  }
+
+  _dominantLight() {
+    let best = null;
+    for (const l of this.lights) {
+      const eff = l.intensity * (l.life / l.maxLife);
+      if (!best || eff > best.intensity) {
+        best = { x: l.x, y: l.y, color: l.color, intensity: eff };
+      }
     }
-    this.popups = nextPop;
+    return best;
   }
 
   render(sim, dt = 1 / 60) {
@@ -242,10 +378,10 @@ export class GameRenderer {
     if (this.lastBiome !== stage.biome) {
       this.resetForStage(sim.stageIndex);
     }
-    this.stepEffects(dt, stage);
+    this.stepEffects(dt, stage, sim.time);
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const targetW = Math.max(1, Math.round(rect.width * dpr));
     const targetH = Math.max(1, Math.round(rect.height * dpr));
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
@@ -253,684 +389,475 @@ export class GameRenderer {
       this.canvas.height = targetH;
     }
 
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.scale(targetW / WORLD_W, targetH / WORLD_H);
+    const pctx = this.pxCtx;
+    pctx.save();
+    pctx.imageSmoothingEnabled = false;
 
-    // Subtle impact camera shake
     if (this.shake > 0.2) {
-      ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+      pctx.translate(
+        Math.round((Math.random() - 0.5) * this.shake * PX_SCALE),
+        Math.round((Math.random() - 0.5) * this.shake * PX_SCALE)
+      );
     }
 
-    this._drawBackground(ctx, stage, sim.time);
-    this._drawAmbient(ctx, stage, sim.time);
+    const lightFlash = this._dominantLight();
 
-    // Compute world info for all 4 soldiers
-    const soldierEntries = sim.soldiers.map((s) => ({
-      s,
-      pos: sim.getSoldierWorldPos(s),
-    }));
+    this._drawLiveBackground(pctx, stage, sim.time);
+    this._drawLowFog(pctx, stage, sim.time);
+    this._drawAmbient(pctx, stage, sim.time);
 
-    // 1. Rear soldiers behind the pipe (depthZ < -0.15)
-    for (const entry of soldierEntries) {
-      if (entry.s.state !== "dead" && entry.pos.depthZ < -0.15) {
-        this._drawSoldier(ctx, sim, stage, entry, true);
+    const entries = sim.soldiers.map((s) => ({ s, pos: sim.getSoldierWorldPos(s) }));
+
+    // 1. Rear soldiers behind towers
+    for (const e of entries) {
+      if (e.s.state !== "dead" && e.pos.depthZ < -0.15) {
+        this._drawSoldier(pctx, sim, stage, e, true, lightFlash);
       }
     }
 
-    // 2. Both cylindrical towers (full top-to-bottom height with scarred surface decals & 5 ring collars)
-    this._drawTower(ctx, 0, TOWER_LEFT_X, stage);
-    this._drawTower(ctx, 1, TOWER_RIGHT_X, stage);
+    // 2. Both 8-bit scarred cylindrical towers + 5 collar platforms
+    this._drawTower(pctx, 0, p(TOWER_LEFT_X), stage, lightFlash);
+    this._drawTower(pctx, 1, p(TOWER_RIGHT_X), stage, lightFlash);
 
-    // 3. Front / Inner-exposed soldiers (depthZ >= -0.15)
-    for (const entry of soldierEntries) {
-      if (entry.s.state !== "dead" && entry.pos.depthZ >= -0.15) {
-        this._drawSoldier(ctx, sim, stage, entry, false);
+    // 3. Front / exposed soldiers
+    for (const e of entries) {
+      if (e.s.state !== "dead" && e.pos.depthZ >= -0.15) {
+        this._drawSoldier(pctx, sim, stage, e, false, lightFlash);
       }
     }
 
-    // 4. Projectiles, casings, particles, popups
-    this._drawProjectiles(ctx, sim.projectiles);
-    this._drawParticles(ctx);
-    this._drawPopups(ctx);
+    // 4. Active Airstrike Fighter Jets diving diagonally!
+    this._drawAirstrikeJets(pctx, sim);
 
-    // 5. One-thumb floating compass when active
+    // 5. Projectiles, Smoke Clouds, CS Tear Gas Clouds, Particles, Popups
+    this._drawProjectiles(pctx, sim.projectiles);
+    this._drawZones(pctx, sim, sim.time);
+    this._drawParticles(pctx);
+
+    // 6. Universal Chaotic Lighting Flash Overlay across ALL assets
+    if (lightFlash && lightFlash.intensity > 0.25) {
+      pctx.fillStyle = lightFlash.color;
+      pctx.globalAlpha = Math.min(0.18, lightFlash.intensity * 0.18);
+      pctx.fillRect(0, 0, PX_W, PX_H);
+      pctx.globalAlpha = 1;
+    }
+
+    this._drawPopups(pctx);
+
     if (this.thumbGesture && this.thumbGesture.active) {
-      this._drawThumbCompass(ctx, this.thumbGesture);
+      this._drawThumbCompass(pctx, this.thumbGesture);
     }
 
-    ctx.restore();
+    pctx.restore();
+
+    // Blit 225x400 8-bit framebuffer crisply onto main display canvas
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.drawImage(this.pxCanvas, 0, 0, targetW, targetH);
   }
 
-  _drawBackground(ctx, stage, time) {
-    // Rich vertical sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-    sky.addColorStop(0, stage.sky[0]);
-    sky.addColorStop(0.55, stage.sky[1]);
-    sky.addColorStop(1, stage.sky[2]);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-    const b = stage.biome;
-
-    if (b === "yellow_stone" || b === "pyramids") {
-      // Sun disc
-      ctx.fillStyle = "rgba(255, 248, 214, 0.72)";
-      ctx.beginPath();
-      ctx.arc(WORLD_W * 0.52, 165, 42, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Distant canyon mesas or pyramids
-      ctx.fillStyle = "rgba(146, 64, 14, 0.35)";
-      if (b === "pyramids") {
-        ctx.beginPath();
-        ctx.moveTo(60, 680);
-        ctx.lineTo(175, 470);
-        ctx.lineTo(295, 680);
-        ctx.moveTo(220, 680);
-        ctx.lineTo(325, 510);
-        ctx.lineTo(435, 680);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(0, 620);
-        ctx.lineTo(80, 520);
-        ctx.lineTo(165, 520);
-        ctx.lineTo(210, 585);
-        ctx.lineTo(285, 500);
-        ctx.lineTo(360, 500);
-        ctx.lineTo(450, 610);
-        ctx.lineTo(450, 800);
-        ctx.lineTo(0, 800);
-        ctx.fill();
-      }
-      // Rolling desert dunes
-      ctx.fillStyle = "rgba(180, 83, 9, 0.35)";
-      ctx.beginPath();
-      ctx.moveTo(0, 705);
-      ctx.quadraticCurveTo(140, 660, 260, 710);
-      ctx.quadraticCurveTo(360, 745, 450, 695);
-      ctx.lineTo(450, 800);
-      ctx.lineTo(0, 800);
-      ctx.fill();
-    } else if (b === "jungle") {
-      // Misty jungle ridge silhouettes & giant canopy leaves
-      ctx.fillStyle = "rgba(6, 78, 59, 0.45)";
-      ctx.beginPath();
-      ctx.moveTo(0, 600);
-      ctx.quadraticCurveTo(120, 520, 230, 580);
-      ctx.quadraticCurveTo(340, 630, 450, 550);
-      ctx.lineTo(450, 800);
-      ctx.lineTo(0, 800);
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(4, 47, 46, 0.55)";
-      for (let x = 30; x < WORLD_W; x += 95) {
-        ctx.beginPath();
-        ctx.arc(x, 750, 75, Math.PI, 0);
-        ctx.fill();
-      }
-    } else if (b === "battleship") {
-      // Distant naval superstructure & rolling ocean waves
-      ctx.fillStyle = "rgba(30, 41, 59, 0.55)";
-      ctx.fillRect(150, 535, 150, 80);
-      ctx.fillRect(195, 475, 55, 65);
-      ctx.fillRect(218, 425, 6, 50);
-
-      // Animated ocean wave layers
-      for (let layer = 0; layer < 3; layer++) {
-        const baseY = 635 + layer * 48;
-        ctx.fillStyle = layer === 0 ? "rgba(14, 116, 144, 0.65)" : layer === 1 ? "rgba(8, 76, 108, 0.78)" : "rgba(15, 23, 42, 0.85)";
-        ctx.beginPath();
-        ctx.moveTo(0, WORLD_H);
-        for (let x = 0; x <= WORLD_W; x += 25) {
-          const wy = baseY + Math.sin(x * 0.03 + time * (1.8 + layer * 0.5) + layer) * 8;
-          ctx.lineTo(x, wy);
+  _drawLiveBackground(ctx, stage, time) {
+    // 8-bit dithered vertical sky bands
+    const bands = 16;
+    const bandH = Math.ceil(PX_H / bands);
+    for (let i = 0; i < bands; i++) {
+      ctx.fillStyle = i < 5 ? stage.sky[0] : i < 11 ? stage.sky[1] : stage.sky[2];
+      ctx.fillRect(0, i * bandH, PX_W, bandH);
+      if (i === 4 || i === 10) {
+        ctx.fillStyle = i === 4 ? stage.sky[1] : stage.sky[2];
+        for (let dx = 0; dx < PX_W; dx += 2) {
+          ctx.fillRect(dx, i * bandH + 2, 1, 2);
         }
-        ctx.lineTo(WORLD_W, WORLD_H);
-        ctx.closePath();
-        ctx.fill();
       }
-    } else if (b === "harbor" || b === "hydro_dam") {
-      ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
-      ctx.fillRect(160, 480, 12, 220);
-      ctx.fillRect(160, 480, 115, 10);
-      ctx.fillRect(280, 510, 10, 190);
-      ctx.fillStyle = "rgba(14, 165, 233, 0.32)";
-      ctx.fillRect(0, 685, WORLD_W, 115);
-    } else if (b === "glacier") {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
-      ctx.beginPath();
-      ctx.moveTo(0, 660);
-      ctx.lineTo(130, 460);
-      ctx.lineTo(235, 595);
-      ctx.lineTo(340, 440);
-      ctx.lineTo(450, 640);
-      ctx.lineTo(450, 800);
-      ctx.lineTo(0, 800);
-      ctx.fill();
-    } else if (b === "volcano") {
-      ctx.fillStyle = "rgba(24, 24, 27, 0.7)";
-      ctx.beginPath();
-      ctx.moveTo(0, 740);
-      ctx.lineTo(175, 510);
-      ctx.lineTo(275, 510);
-      ctx.lineTo(450, 740);
-      ctx.lineTo(450, 800);
-      ctx.lineTo(0, 800);
-      ctx.fill();
-      ctx.fillStyle = "rgba(249, 115, 22, 0.75)";
-      ctx.fillRect(0, 745, WORLD_W, 55);
-    } else if (b === "neon_city") {
-      const buildings = [
-        [15, 430, 50],
-        [75, 360, 48],
-        [170, 390, 52],
-        [235, 310, 58],
-        [305, 410, 45],
-        [385, 350, 60],
+    }
+
+    const scene = stage.liveScene;
+
+    if (scene === "desert_tanks") {
+      // Distant ruined desert towers/dunes + marching 8-bit tanks firing!
+      ctx.fillStyle = "#5c3f24";
+      ctx.fillRect(0, 305, PX_W, 95);
+      ctx.fillStyle = "#7a5330";
+      ctx.fillRect(0, 325, PX_W, 75);
+
+      const t1x = ((time * 16) % (PX_W + 80)) - 40;
+      const t2x = PX_W - ((time * 12 + 90) % (PX_W + 80)) + 40;
+      const flash1 = Math.floor(time * 2.2) % 7 === 0;
+      drawPixelTank(ctx, t1x, 342, 1, flash1, false);
+      drawPixelTank(ctx, t2x, 366, -1, false, false);
+    } else if (scene === "winter_tanks") {
+      // Ruined snow-covered city street + advancing winter-camo tanks
+      ctx.fillStyle = "#343d45";
+      ctx.fillRect(68, 130, 30, 220);
+      ctx.fillRect(128, 155, 28, 195);
+      ctx.fillStyle = "#8ea1ad";
+      ctx.fillRect(0, 335, PX_W, 65);
+      const t1x = ((time * 13) % (PX_W + 70)) - 35;
+      drawPixelTank(ctx, t1x, 354, 1, Math.floor(time * 2) % 6 === 0, true);
+    } else if (scene === "battleship_cannons") {
+      // Boiling orange-dark billowing smoke plume + broadside battleships + glowing waves!
+      for (let i = 0; i < 6; i++) {
+        const sy = 180 - ((time * 14 + i * 28) % 150);
+        const sx = 112 + Math.sin(time + i) * 14;
+        ctx.fillStyle = i % 2 === 0 ? "rgba(212,133,59,0.55)" : "rgba(42,35,32,0.65)";
+        ctx.fillRect(Math.round(sx - 18), Math.round(sy), 36, 18);
+      }
+      const firing = Math.floor(time * 2.5) % 5 === 0;
+      drawPixelBattleship(ctx, 112 + Math.sin(time * 0.6) * 10, 290, firing);
+      // Animated glowing sea waves
+      for (let row = 0; row < 5; row++) {
+        const wy = 294 + row * 22;
+        ctx.fillStyle = row % 2 === 0 ? "#1b2833" : "#273b4a";
+        ctx.fillRect(0, wy, PX_W, 24);
+        ctx.fillStyle = "#d4853b";
+        for (let wx = (Math.floor(time * 20 + row * 9) % 18) - 18; wx < PX_W; wx += 18) {
+          ctx.fillRect(wx, wy + 4, 8, 2);
+        }
+      }
+    } else if (scene === "jungle_heli") {
+      // Pine silhouettes + sweeping UH-60 helicopter + reflective puddle ground
+      ctx.fillStyle = "#162117";
+      for (let tx = 60; tx < 170; tx += 18) {
+        const th = 70 + (tx % 35);
+        ctx.fillRect(tx, 330 - th, 4, th);
+        ctx.fillRect(tx - 5, 330 - th + 10, 14, 14);
+      }
+      const hx = ((time * 26) % (PX_W + 70)) - 35;
+      drawPixelHelicopter(ctx, hx, 102 + Math.sin(time * 2) * 5, time);
+      ctx.fillStyle = "#1d261e";
+      ctx.fillRect(0, 330, PX_W, 70);
+      // Burning wreck flicker
+      ctx.fillStyle = Math.floor(time * 8) % 2 === 0 ? "#e06d2b" : "#9c3814";
+      ctx.fillRect(108, 344, 10, 6);
+    } else if (scene === "city_bombers") {
+      // Bombed skyline + diving fighter jets + rising black smoke
+      const bldgs = [
+        [68, 210, 22],
+        [94, 175, 26],
+        [124, 198, 24],
+        [146, 225, 20],
       ];
-      buildings.forEach(([bx, by, bw], idx) => {
-        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-        ctx.fillRect(bx, by, bw, WORLD_H - by);
-        ctx.fillStyle = idx % 2 === 0 ? "rgba(34, 211, 238, 0.45)" : "rgba(244, 63, 94, 0.45)";
-        for (let wy = by + 16; wy < WORLD_H - 30; wy += 24) {
-          ctx.fillRect(bx + 8, wy, bw - 16, 4);
-        }
-      });
-    } else if (b === "launch_pad") {
-      ctx.fillStyle = "rgba(248, 250, 252, 0.25)";
-      ctx.beginPath();
-      ctx.arc(225, 760, 95, Math.PI, 0);
-      ctx.fill();
-      ctx.fillStyle = "rgba(148, 163, 184, 0.4)";
-      ctx.fillRect(212, 340, 26, 360);
-      ctx.beginPath();
-      ctx.moveTo(212, 340);
-      ctx.lineTo(225, 290);
-      ctx.lineTo(238, 340);
-      ctx.fill();
-    } else if (b === "cloud_fleet") {
-      // Passing sky airships & glowing cloud deck
-      const shipX = ((time * 18) % (WORLD_W + 140)) - 70;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
-      ctx.beginPath();
-      ctx.ellipse(shipX, 235, 48, 18, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-      for (let cx = 0; cx <= WORLD_W; cx += 65) {
-        ctx.beginPath();
-        ctx.arc(cx, 745, 55, 0, Math.PI * 2);
-        ctx.fill();
+      for (const [bx, by, bw] of bldgs) {
+        ctx.fillStyle = "#1c211e";
+        ctx.fillRect(bx, by, bw, PX_H - by);
+        ctx.fillStyle = "#323b35";
+        ctx.fillRect(bx + 2, by + 2, bw - 4, 3);
       }
-    } else if (b === "stratosphere") {
-      // Glowing curved blue Earth horizon below
-      const earthGrad = ctx.createRadialGradient(WORLD_W / 2, 1340, 560, WORLD_W / 2, 1340, 720);
-      earthGrad.addColorStop(0, "#1d4ed8");
-      earthGrad.addColorStop(0.82, "#38bdf8");
-      earthGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-      ctx.fillStyle = earthGrad;
-      ctx.beginPath();
-      ctx.arc(WORLD_W / 2, 1340, 700, Math.PI * 1.1, Math.PI * 1.9);
-      ctx.fill();
-    } else if (b === "lunar_orbit") {
-      // Glowing Blue Earth in space + cratered lunar surface at bottom
-      const earth = ctx.createRadialGradient(215, 200, 12, 225, 210, 56);
-      earth.addColorStop(0, "#60a5fa");
-      earth.addColorStop(1, "#1e3a8a");
-      ctx.fillStyle = earth;
-      ctx.beginPath();
-      ctx.arc(225, 210, 54, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(52, 211, 153, 0.45)";
-      ctx.beginPath();
-      ctx.arc(212, 198, 18, 0, Math.PI * 2);
-      ctx.arc(240, 224, 13, 0, Math.PI * 2);
-      ctx.fill();
+      const jx = ((time * 68) % (PX_W + 80)) - 40;
+      const jy = 128 - (jx / PX_W) * 35;
+      drawPixelJet(ctx, jx, jy, -0.22, true);
+    } else if (scene === "launch_rockets" || scene === "volcano_eruption") {
+      ctx.fillStyle = "#1f1410";
+      ctx.fillRect(0, 315, PX_W, 85);
+      const ry = 320 - ((time * 38) % 290);
+      ctx.fillStyle = "#aeb8b0";
+      ctx.fillRect(110, Math.round(ry), 5, 18);
+      ctx.fillStyle = "#ff9933";
+      ctx.fillRect(111, Math.round(ry + 18), 3, 12);
+    } else if (scene === "sky_dogfight" || scene === "stratosphere_jets") {
+      const j1 = ((time * 72) % (PX_W + 70)) - 35;
+      const j2 = PX_W - ((time * 64 + 40) % (PX_W + 70)) + 35;
+      drawPixelJet(ctx, j1, 118, 0.08, true);
+      drawPixelJet(ctx, j2, 165, Math.PI - 0.1, true);
+    } else if (scene === "lunar_spacebattle" || scene === "nebula_spacebattle") {
+      // Nebula dither bands
+      ctx.fillStyle = "rgba(70,110,75,0.22)";
+      ctx.fillRect(50, 95, 125, 44);
+      ctx.fillStyle = "rgba(120,224,200,0.12)";
+      ctx.fillRect(75, 155, 85, 34);
 
-      ctx.fillStyle = "#475569";
-      ctx.beginPath();
-      ctx.ellipse(WORLD_W / 2, 815, 280, 95, 0, Math.PI, 0);
-      ctx.fill();
-    } else if (b === "deep_nebula") {
-      // Vivid cosmic nebula clouds
-      const neb1 = ctx.createRadialGradient(160, 260, 10, 160, 260, 175);
-      neb1.addColorStop(0, "rgba(192, 132, 252, 0.36)");
-      neb1.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = neb1;
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      // Shooting stars
+      for (const st of this.shootingStars) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(Math.round(st.x), Math.round(st.y), 2, 1);
+        ctx.fillStyle = "#a3d497";
+        ctx.fillRect(Math.round(st.x - st.vx * 0.04), Math.round(st.y - st.vy * 0.04), 2, 1);
+      }
 
-      const neb2 = ctx.createRadialGradient(290, 520, 10, 290, 520, 165);
-      neb2.addColorStop(0, "rgba(34, 211, 238, 0.28)");
-      neb2.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = neb2;
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      // Dogfighting spaceships!
+      const s1 = ((time * 52) % (PX_W + 60)) - 30;
+      const s2 = PX_W - ((time * 46 + 50) % (PX_W + 60)) + 30;
+      drawPixelSpaceship(ctx, s1, 120 + Math.sin(time * 2) * 14, 1, "#78e0c8");
+      drawPixelSpaceship(ctx, s2, 175 + Math.cos(time * 2.2) * 12, -1, "#e05b44");
+
+      if (scene === "lunar_spacebattle") {
+        ctx.fillStyle = "#3a4045";
+        ctx.fillRect(0, 355, PX_W, 45);
+      }
+    }
+
+    // Active background explosions
+    for (const ex of this.bgExplosions) {
+      const k = 1 - ex.life / ex.maxLife;
+      const r = Math.round(4 + k * 11);
+      ctx.fillStyle = k < 0.4 ? "#fff4c2" : k < 0.75 ? ex.color : "#38322e";
+      ctx.fillRect(Math.round(ex.x - r / 2), Math.round(ex.y - r / 2), r, r);
+    }
+  }
+
+  _drawLowFog(ctx, stage, time) {
+    // Creeping 8-bit tactical ground fog between towers
+    ctx.fillStyle = stage.requiresOxygenSuit ? "rgba(120,224,200,0.06)" : "rgba(195,210,190,0.11)";
+    for (let i = 0; i < 6; i++) {
+      const fx = ((time * (6 + i) + i * 42) % (PX_W + 60)) - 30;
+      const fy = 280 + i * 20;
+      ctx.fillRect(Math.round(fx), fy, 42, 4);
     }
   }
 
   _drawAmbient(ctx, stage, time) {
     const pt = stage.particleType;
-    ctx.save();
     for (const a of this.ambient) {
+      const ax = Math.round(a.x);
+      const ay = Math.round(a.y);
       if (pt === "stars" || pt === "nebula") {
-        const alpha = 0.35 + 0.55 * Math.abs(Math.sin(time * 1.8 + a.phase));
-        ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
-        ctx.fillRect(a.x, a.y, a.size * 0.65, a.size * 0.65);
+        ctx.fillStyle = Math.sin(time * 2 + a.phase) > 0 ? "#e8f0e8" : "#6c7a6e";
+        ctx.fillRect(ax, ay, 1, 1);
       } else if (pt === "rain") {
-        ctx.strokeStyle = "rgba(186, 230, 253, 0.42)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(a.x - 3, a.y + 12);
-        ctx.stroke();
-      } else if (pt === "embers") {
-        ctx.fillStyle = "rgba(251, 146, 60, 0.75)";
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.size * 0.6, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = "rgba(180,205,190,0.52)";
+        ctx.fillRect(ax, ay, 1, 4);
       } else if (pt === "snow") {
-        ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.size * 0.65, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (pt === "leaves") {
-        ctx.fillStyle = "rgba(163, 230, 53, 0.6)";
-        ctx.beginPath();
-        ctx.ellipse(a.x, a.y, a.size, a.size * 0.45, a.phase, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = "rgba(235,242,245,0.8)";
+        ctx.fillRect(ax, ay, 1, 1);
+      } else if (pt === "embers") {
+        ctx.fillStyle = "rgba(245,140,45,0.78)";
+        ctx.fillRect(ax, ay, 1, 1);
       } else {
-        ctx.fillStyle = "rgba(255, 245, 220, 0.25)";
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.size * 0.55, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = "rgba(215,190,145,0.3)";
+        ctx.fillRect(ax, ay, 1, 1);
       }
     }
-    ctx.restore();
   }
 
-  _drawTower(ctx, team, towerX, stage) {
+  _drawTower(ctx, team, towerX, stage, lightFlash) {
     const tex = team === 0 ? this.towerTextures.leftCanvas : this.towerTextures.rightCanvas;
-    const x0 = towerX - TOWER_RADIUS;
-    const w = TOWER_RADIUS * 2;
+    const r = p(TOWER_RADIUS); // 22
+    const x0 = towerX - r;
+    const w = r * 2; // 44
 
-    // Drop shadow behind pipe
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.fillRect(x0 + 5, 0, w, WORLD_H);
+    // Pipe drop shadow
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(x0 + 3, 0, w, PX_H);
 
-    // Draw persistent battle-scarred cylindrical skin
-    ctx.drawImage(tex, x0, 0, w, WORLD_H);
+    // Persistent pixel decal-scarred texture
+    ctx.drawImage(tex, x0, 0, w, PX_H);
 
-    // Cylindrical 3D specular highlight & edge wrap shadow
-    const cylShade = ctx.createLinearGradient(x0, 0, x0 + w, 0);
-    cylShade.addColorStop(0.0, "rgba(0,0,0,0.40)");
-    cylShade.addColorStop(0.24, "rgba(255,255,255,0.22)");
-    cylShade.addColorStop(0.50, "rgba(255,255,255,0.03)");
-    cylShade.addColorStop(0.84, "rgba(0,0,0,0.34)");
-    cylShade.addColorStop(1.0, "rgba(0,0,0,0.52)");
-    ctx.fillStyle = cylShade;
-    ctx.fillRect(x0, 0, w, WORLD_H);
-
-    // Subtle helical guide lines between floors showing climb spirals
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-    ctx.lineWidth = 1.5;
-    for (let f = 0; f < FLOOR_YS.length - 1; f++) {
-      ctx.beginPath();
-      ctx.moveTo(x0 + 4, FLOOR_YS[f]);
-      ctx.bezierCurveTo(
-        x0 + w * 0.35,
-        FLOOR_YS[f] - 35,
-        x0 + w * 0.65,
-        FLOOR_YS[f + 1] + 35,
-        x0 + w - 4,
-        FLOOR_YS[f + 1]
-      );
-      ctx.stroke();
+    // Chaotic light flash rim on tower edge
+    if (lightFlash && lightFlash.intensity > 0.25) {
+      ctx.fillStyle = lightFlash.color;
+      ctx.globalAlpha = Math.min(0.35, lightFlash.intensity * 0.35);
+      ctx.fillRect(team === 0 ? x0 + w - 2 : x0, 0, 2, PX_H);
+      ctx.globalAlpha = 1;
     }
 
-    // Crisp side outlines
-    ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x0, 0);
-    ctx.lineTo(x0, WORLD_H);
-    ctx.moveTo(x0 + w, 0);
-    ctx.lineTo(x0 + w, WORLD_H);
-    ctx.stroke();
+    // Crisp 1px tower frame lines
+    ctx.fillStyle = "#0a0d0a";
+    ctx.fillRect(x0, 0, 1, PX_H);
+    ctx.fillRect(x0 + w - 1, 0, 1, PX_H);
 
-    // 5 Trapezoidal Ring-Collar Platforms wrapping around the pipe (inspired by Sketch 2!)
+    // Subtle helical pipe guide steps
+    ctx.fillStyle = "rgba(200,235,184,0.16)";
+    for (let f = 0; f < FLOOR_YS.length - 1; f++) {
+      const y1 = p(FLOOR_YS[f]);
+      const y2 = p(FLOOR_YS[f + 1]);
+      for (let s = 0; s < 10; s++) {
+        const tVal = s / 10;
+        const gx = Math.round(x0 + 3 + (w - 6) * tVal);
+        const gy = Math.round(y1 + (y2 - y1) * tVal);
+        ctx.fillRect(gx, gy, 2, 1);
+      }
+    }
+
+    // 5 Trapezoidal Ring-Collar Platforms
     for (let f = 0; f < FLOOR_YS.length; f++) {
-      const fy = FLOOR_YS[f];
-      const collarW = w + 26;
-      const cx0 = towerX - collarW / 2;
+      const fy = p(FLOOR_YS[f]);
+      const cw = w + 12;
+      const cx0 = towerX - Math.floor(cw / 2);
 
-      // Beveled collar body
       ctx.fillStyle = stage.collarColor;
-      ctx.beginPath();
-      ctx.moveTo(cx0, fy);
-      ctx.lineTo(cx0 + collarW, fy);
-      ctx.lineTo(cx0 + collarW - 9, fy + 16);
-      ctx.lineTo(cx0 + 9, fy + 16);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillRect(cx0, fy, cw, 5);
+      ctx.fillRect(cx0 + 3, fy + 5, cw - 6, 3);
 
-      // Top rim highlight & team color accent strip
-      ctx.fillStyle = "rgba(255,255,255,0.22)";
-      ctx.fillRect(cx0 + 2, fy, collarW - 4, 3);
+      // Top highlight + unit color strip
+      ctx.fillStyle = "rgba(255,255,255,0.24)";
+      ctx.fillRect(cx0, fy, cw, 1);
+      ctx.fillStyle = team === 0 ? "#78a86f" : "#c93b2b";
+      ctx.fillRect(cx0 + 4, fy + 3, cw - 8, 1);
 
-      ctx.fillStyle = team === 0 ? "rgba(56, 189, 248, 0.72)" : "rgba(251, 113, 133, 0.72)";
-      ctx.fillRect(cx0 + 10, fy + 6, collarW - 20, 3);
-
-      ctx.strokeStyle = "rgba(15, 23, 42, 0.8)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cx0, fy);
-      ctx.lineTo(cx0 + collarW, fy);
-      ctx.lineTo(cx0 + collarW - 9, fy + 16);
-      ctx.lineTo(cx0 + 9, fy + 16);
-      ctx.closePath();
-      ctx.stroke();
+      ctx.fillStyle = "#0a0d0a";
+      ctx.fillRect(cx0, fy + 5, 3, 1);
+      ctx.fillRect(cx0 + cw - 3, fy + 5, 3, 1);
     }
   }
 
-  _drawSoldier(ctx, sim, stage, entry, isRear) {
+  _drawSoldier(ctx, sim, stage, entry, isRear, lightFlash) {
     const { s, pos } = entry;
     const outfit = getOutfit(stage.requiresOxygenSuit ? "galactic_o2" : s.outfitId);
-    const weapon = getWeapon(s.weaponId);
-
+    const sx = p(pos.x);
+    const sy = p(pos.y);
     const facingDir = s.team === 0 ? 1 : -1;
     const breath = Math.sin(s.breathPhase);
     const breathAmp = 1.0 + s.adrenaline * 1.4 + (1 - s.hp / s.maxHp) * 1.5;
-    const bobY = breath * 0.85 * breathAmp;
-    const scaleX = (1 + breath * 0.025 * breathAmp) * (isRear ? 0.88 : 1.0);
-    const scaleY = isRear ? 0.88 : 1.0;
+    const aimAngle =
+      s.state === "peeking" || s.state === "firing"
+        ? Math.atan2(s.aimY - s.y, Math.abs(TOWER_RIGHT_X - TOWER_LEFT_X))
+        : -0.35;
 
-    // Helical spiral spin indicator trail
     if (s.state === "spiral_up" || s.state === "spiral_down") {
-      ctx.save();
-      ctx.strokeStyle = s.turboTimer > 0 ? "rgba(34, 211, 238, 0.6)" : "rgba(255,255,255,0.32)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y - 18, 22, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      ctx.strokeStyle = s.turboTimer > 0 ? "#78e0c8" : "#a3d497";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sx - 10, sy - 24, 20, 24);
     }
 
-    ctx.save();
-    ctx.translate(pos.x - s.recoil * facingDir * 3.5, pos.y + bobY);
-    if (isRear) {
-      ctx.globalAlpha = s.id === this.localPlayerId ? 0.55 : 0.35;
-    }
-    ctx.scale(scaleX * facingDir, scaleY);
+    drawPixelSoldier(ctx, {
+      x: sx,
+      y: sy,
+      facingDir,
+      outfit,
+      gear: s.gear,
+      weaponId: s.weaponId,
+      team: s.team,
+      state: s.state,
+      breath,
+      breathAmp,
+      aimAngle,
+      muzzleFlash: s.muzzleFlash,
+      recoil: s.recoil,
+      flinch: s.flinch,
+      spiralProgress: s.spiralProgress,
+      isRear,
+      requiresO2: stage.requiresOxygenSuit,
+      coldBreath: stage.coldBreath,
+      shieldHp: s.shieldHp,
+      lightFlash,
+    });
 
-    // Slight forward lean when peeking/attacking
-    const lean = s.state === "peeking" || s.state === "firing" ? 0.14 : s.flinch * -0.18;
-    ctx.rotate(lean);
-
-    // Ground shadow on ring-collar
-    ctx.fillStyle = "rgba(0,0,0,0.34)";
-    ctx.beginPath();
-    ctx.ellipse(0, 1, 13, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Slightly-stocky stylized proportions (~42px tall, chunky shoulders & boots, NOT tall/lanky)
-    // 1. Boots & sturdy short legs
-    const walkSwing = s.state.startsWith("spiral") ? Math.sin(s.spiralProgress * Math.PI * 6) * 4.5 : 0;
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(-7 + walkSwing, -10, 6, 10);
-    ctx.fillRect(1 - walkSwing, -10, 6, 10);
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(-8 + walkSwing, -3, 8, 4);
-    ctx.fillRect(0 - walkSwing, -3, 8, 4);
-
-    // 2. Backpack / Twin Galactic Oxygen Tanks
-    if (outfit.o2Suit || stage.requiresOxygenSuit) {
-      ctx.fillStyle = "#cbd5e1";
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(-14, -27, 7, 15, 3);
-      ctx.fill();
-      ctx.stroke();
-      // Glowing cyan O2 gauge strip
-      ctx.fillStyle = "#22d3ee";
-      ctx.fillRect(-12.5, -24, 3, 9);
-    } else {
-      ctx.fillStyle = outfit.secondary;
-      ctx.beginPath();
-      ctx.roundRect(-12, -25, 6, 12, 2);
-      ctx.fill();
-    }
-
-    // 3. Chunky armored torso (expands subtly with rapid breathing)
-    const chestW = 19 + breath * 0.65 * breathAmp;
-    ctx.fillStyle = outfit.primary;
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(-chestW / 2, -28, chestW, 18, 5);
-    ctx.fill();
-    ctx.stroke();
-
-    // Team chest stripe
-    ctx.fillStyle = s.team === 0 ? "#38bdf8" : "#fb7185";
-    ctx.fillRect(-chestW / 2 + 2, -22, chestW - 4, 4);
-
-    // 4. Head & Helmet / Oxygen Bubble Visor
-    ctx.fillStyle = outfit.helmet;
-    ctx.beginPath();
-    ctx.arc(1, -35, 9.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    if (outfit.o2Suit || stage.requiresOxygenSuit) {
-      // Pressurized transparent galactic bubble dome
-      ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
-      ctx.strokeStyle = "#e2e8f0";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(2, -35, 11.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Visor shine
-      ctx.fillStyle = "rgba(255,255,255,0.7)";
-      ctx.beginPath();
-      ctx.ellipse(5, -39, 3.2, 1.8, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (!isRear) {
-      // Tactical visor / goggles
-      ctx.fillStyle = outfit.visor;
-      ctx.beginPath();
-      ctx.roundRect(1, -38.5, 9, 5.5, 2.5);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.45)";
-      ctx.fillRect(3, -37.5, 4, 1.5);
-    }
-
-    // Visible cold breath vapor in Glacier / Sky stages!
-    if (stage.coldBreath && !stage.requiresOxygenSuit && breath > 0.35 && !isRear) {
-      ctx.fillStyle = `rgba(255,255,255,${((breath - 0.35) * 0.65).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(13 + breath * 4, -32 - breath * 2, 3.5 + breath * 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 5. Weapon & articulated arm (when not facing completely away)
-    if (!isRear) {
-      const aimAngle =
-        s.state === "peeking" || s.state === "firing"
-          ? Math.atan2(s.aimY - s.y, Math.abs(TOWER_RIGHT_X - TOWER_LEFT_X))
-          : -0.38;
-      ctx.save();
-      ctx.translate(4, -20);
-      ctx.rotate(aimAngle);
-      this._drawWeaponSprite(ctx, weapon);
-
-      // Volumetric muzzle flash
-      if (s.muzzleFlash > 0.1) {
-        ctx.fillStyle = `rgba(254, 240, 138, ${s.muzzleFlash.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.ellipse(24, -1, 9 * s.muzzleFlash, 5 * s.muzzleFlash, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // 6. Active Energy Shield Bubble
-    if (s.shieldHp > 0) {
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
-      ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, -21, 24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    ctx.restore();
-
-    // HUD Overlays anchored above soldier (unflipped)
-    this._drawSoldierOverhead(ctx, sim, s, pos, isRear);
+    this._drawSoldierOverhead(ctx, sim, s, sx, sy, isRear);
   }
 
-  _drawWeaponSprite(ctx, weapon) {
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1.2;
-
-    if (weapon.id === "rocket") {
-      ctx.fillStyle = "#3f6212";
-      ctx.fillRect(-4, -5, 25, 7);
-      ctx.fillStyle = "#ef4444";
-      ctx.fillRect(19, -4.5, 4, 6);
-    } else if (weapon.id === "sniper") {
-      ctx.fillRect(-2, -3.5, 27, 4.5);
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(6, -6, 8, 2.5);
-    } else if (weapon.id === "plasma") {
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(-2, -4, 22, 6);
-      ctx.fillStyle = "#22d3ee";
-      ctx.fillRect(5, -2.5, 13, 2.5);
-    } else if (weapon.id === "shotgun") {
-      ctx.fillStyle = "#78350f";
-      ctx.fillRect(-3, -3, 18, 5);
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(4, -4, 14, 3);
-    } else {
-      ctx.fillRect(-2, -3.5, 19, 5);
-      ctx.fillStyle = weapon.color;
-      ctx.fillRect(6, -2, 6, 2);
-    }
-  }
-
-  _drawSoldierOverhead(ctx, sim, s, pos, isRear) {
-    const oy = pos.y - 54;
+  _drawSoldierOverhead(ctx, sim, s, sx, sy, isRear) {
+    const oy = sy - 31;
     const isLocal = s.id === this.localPlayerId;
 
-    // Local player arrow marker
     if (isLocal) {
-      ctx.fillStyle = "#fde047";
-      ctx.beginPath();
-      ctx.moveTo(pos.x, oy - 11);
-      ctx.lineTo(pos.x - 5, oy - 18);
-      ctx.lineTo(pos.x + 5, oy - 18);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillStyle = "#a3d497";
+      ctx.fillRect(sx - 2, oy - 7, 4, 2);
+      ctx.fillRect(sx - 1, oy - 5, 2, 2);
     }
 
-    // HP Bar
-    const barW = 32;
-    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-    ctx.fillRect(pos.x - barW / 2 - 1, oy - 6, barW + 2, 6);
+    // Crisp 8-bit HP bar
+    const bw = 16;
+    ctx.fillStyle = "#0a0d0a";
+    ctx.fillRect(sx - bw / 2 - 1, oy - 3, bw + 2, 4);
     const pct = Math.max(0, s.hp / s.maxHp);
-    ctx.fillStyle = s.team === 0 ? "#38bdf8" : "#fb7185";
-    ctx.fillRect(pos.x - barW / 2, oy - 5, barW * pct, 4);
+    ctx.fillStyle = s.team === 0 ? "#78a86f" : "#c93b2b";
+    ctx.fillRect(sx - bw / 2, oy - 2, Math.round(bw * pct), 2);
 
-    // Attack Prep Gauge ("tatlı atağa çıkış" wind-up circle)
+    // Attack prep bar
     if (s.state === "peeking" && s.prepDuration > 0 && !isRear) {
-      const p = Math.min(1, s.prepTimer / s.prepDuration);
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(pos.x, oy - 18, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
-      ctx.stroke();
+      const pp = Math.min(1, s.prepTimer / s.prepDuration);
+      ctx.fillStyle = "#d4742c";
+      ctx.fillRect(sx - 6, oy - 5, Math.round(12 * pp), 1);
     }
 
-    // Subtle aiming trajectory line + VELO/STRENGTH cue for local player while peeking/firing
+    // Aiming sightline & pixel reticle for local player
     if (isLocal && (s.state === "peeking" || s.state === "firing")) {
-      const targetX = sim.getTowerX(1 - s.team);
-      ctx.save();
-      ctx.setLineDash([5, 5]);
-      ctx.strokeStyle = "rgba(253, 224, 71, 0.48)";
-      ctx.lineWidth = 1.6;
+      const tx = p(sim.getTowerX(1 - s.team));
+      const ty = p(s.aimY - 16);
+      ctx.strokeStyle = "rgba(163, 212, 151, 0.5)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
       ctx.beginPath();
-      ctx.moveTo(pos.x + (s.team === 0 ? 18 : -18), pos.y - 18);
-      ctx.lineTo(targetX, s.aimY - 16);
+      ctx.moveTo(sx + (s.team === 0 ? 8 : -8), sy - 14);
+      ctx.lineTo(tx, ty);
       ctx.stroke();
-
-      // Crosshair on target tower
       ctx.setLineDash([]);
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(targetX, s.aimY - 16, 7, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+
+      ctx.strokeStyle = "#a3d497";
+      ctx.strokeRect(tx - 4, ty - 4, 8, 8);
     }
 
-    // Turn-taking occupancy warning ("SIRA BEKLE" when teammate holds the inner edge!)
     if ((s.queuedPeek || s.slotBlockedTimer > 0) && isLocal) {
-      ctx.fillStyle = "rgba(245, 158, 11, 0.92)";
-      ctx.beginPath();
-      ctx.roundRect(pos.x - 32, oy - 24, 64, 15, 4);
-      ctx.fill();
-      ctx.fillStyle = "#0f172a";
-      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.fillStyle = "#d4742c";
+      ctx.fillRect(sx - 16, oy - 14, 32, 7);
+      ctx.fillStyle = "#0a0d0a";
+      ctx.font = "bold 5px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(t(this.lang, "turnWait"), pos.x, oy - 13);
+      ctx.fillText(t(this.lang, "turnWait"), sx, oy - 9);
     }
+  }
 
-    // Reloading badge
-    if (s.reloadTimer > 0 && isLocal) {
-      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-      ctx.beginPath();
-      ctx.roundRect(pos.x - 24, oy - 24, 48, 14, 4);
-      ctx.fill();
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "bold 8.5px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(t(this.lang, "reloading"), pos.x, oy - 14);
+  _drawAirstrikeJets(ctx, sim) {
+    for (const a of sim.airstrikes) {
+      const progress = a.t / 1.4;
+      if (progress < 0 || progress > 1.2) continue;
+      // Jet dives diagonally from upper corner over target tower!
+      const startX = a.targetTeam === 1 ? 15 : PX_W - 15;
+      const endX = a.targetTeam === 1 ? PX_W - 25 : 25;
+      const jx = startX + (endX - startX) * progress;
+      const jy = 12 + progress * 48;
+      const ang = a.targetTeam === 1 ? 0.25 : Math.PI - 0.25;
+      drawPixelJet(ctx, jx, jy, ang, true);
     }
   }
 
   _drawProjectiles(ctx, projectiles) {
-    for (const p of projectiles) {
-      ctx.save();
-      if (p.ammoType === "explosive") {
-        ctx.fillStyle = p.isGrenade ? "#22c55e" : "#ef4444";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 5.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#fef08a";
-        ctx.beginPath();
-        ctx.arc(p.x - p.vx * 0.015, p.y - p.vy * 0.015, 3, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.ammoType === "plasma") {
-        ctx.shadowColor = "#22d3ee";
-        ctx.shadowBlur = 10;
-        ctx.strokeStyle = "#22d3ee";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
-        ctx.stroke();
+    for (const pr of projectiles) {
+      const x = p(pr.x);
+      const y = p(pr.y);
+      if (pr.isAirstrikeBomb) {
+        ctx.fillStyle = "#262b26";
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+        ctx.fillStyle = "#ff9b3d";
+        ctx.fillRect(x - 1, y - 4, 2, 2);
+      } else if (pr.ammoType === "explosive" || pr.canisterType) {
+        ctx.fillStyle = pr.color || "#d4742c";
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+        ctx.fillStyle = "#fff4c2";
+        ctx.fillRect(x, y, 1, 1);
       } else {
-        ctx.strokeStyle = p.color || "#fde047";
-        ctx.lineWidth = p.ammoType === "rail" ? 3.2 : 2.3;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - p.vx * 0.028, p.y - p.vy * 0.028);
-        ctx.stroke();
+        ctx.fillStyle = pr.color || "#ffd27a";
+        ctx.fillRect(x - 1, y - 1, 3, 2);
+      }
+    }
+  }
+
+  _drawZones(ctx, sim, time) {
+    // M18 Dense Pixel Smoke Clouds
+    for (const z of sim.smokeZones) {
+      const zx = p(z.x);
+      const zy = p(z.y);
+      const zr = p(z.radius);
+      const fade = Math.min(1, z.life / 1.2);
+      ctx.save();
+      ctx.globalAlpha = 0.72 * fade;
+      for (let i = 0; i < 10; i++) {
+        const ang = i * 0.63 + time * 0.7;
+        const ox = Math.round(zx + Math.cos(ang) * (zr * 0.45));
+        const oy = Math.round(zy + Math.sin(ang * 1.3) * (zr * 0.35));
+        const sz = 12 + (i % 4) * 3;
+        ctx.fillStyle = i % 2 === 0 ? "#859185" : "#4a524a";
+        ctx.fillRect(ox - sz / 2, oy - sz / 2, sz, sz);
+      }
+      ctx.restore();
+    }
+
+    // CS Toxic Olive-Yellow Tear Gas Clouds
+    for (const z of sim.gasZones) {
+      const zx = p(z.x);
+      const zy = p(z.y);
+      const zr = p(z.radius);
+      const fade = Math.min(1, z.life / 1.2);
+      ctx.save();
+      ctx.globalAlpha = 0.62 * fade;
+      for (let i = 0; i < 10; i++) {
+        const ang = i * 0.63 - time * 0.9;
+        const ox = Math.round(zx + Math.cos(ang) * (zr * 0.42));
+        const oy = Math.round(zy + Math.sin(ang * 1.2) * (zr * 0.32));
+        const sz = 11 + (i % 3) * 4;
+        ctx.fillStyle = i % 2 === 0 ? "#a8b336" : "#67701d";
+        ctx.fillRect(ox - sz / 2, oy - sz / 2, sz, sz);
       }
       ctx.restore();
     }
@@ -938,30 +865,15 @@ export class GameRenderer {
 
   _drawParticles(ctx) {
     for (const c of this.casings) {
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.rotate(c.rot);
-      ctx.fillStyle = "#fbbf24";
-      ctx.fillRect(-2, -1, 4, 2);
-      ctx.restore();
+      ctx.fillStyle = "#e6b85c";
+      ctx.fillRect(Math.round(c.x), Math.round(c.y), 2, 1);
     }
 
-    for (const p of this.particles) {
-      const alpha = Math.max(0, p.life / p.maxLife);
+    for (const pt of this.particles) {
       ctx.save();
-      ctx.globalAlpha = alpha;
-      if (p.ring) {
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
       ctx.restore();
     }
   }
@@ -970,39 +882,35 @@ export class GameRenderer {
     for (const pop of this.popups) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, pop.life * 1.4);
-      ctx.font = pop.big ? "900 18px system-ui, sans-serif" : "800 13px system-ui, sans-serif";
+      ctx.font = pop.big ? "bold 10px monospace" : "bold 7px monospace";
       ctx.textAlign = "center";
-      ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
-      ctx.lineWidth = 3;
-      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = "#0a0d0a";
+      ctx.fillText(pop.text, Math.round(pop.x) + 1, Math.round(pop.y) + 1);
       ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.fillText(pop.text, Math.round(pop.x), Math.round(pop.y));
       ctx.restore();
     }
   }
 
   _drawThumbCompass(ctx, g) {
+    const sx = p(g.startX);
+    const sy = p(g.startY);
+    const cx = p(g.curX);
+    const cy = p(g.curY);
     ctx.save();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-    ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(g.startX, g.startY, 34, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.strokeStyle = "rgba(163, 212, 151, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx - 15, sy - 15, 30, 30);
 
-    // Thumb nub
-    const dx = g.curX - g.startX;
-    const dy = g.curY - g.startY;
+    const dx = cx - sx;
+    const dy = cy - sy;
     const dist = Math.hypot(dx, dy);
-    const maxR = 32;
-    const nx = dist > maxR ? g.startX + (dx / dist) * maxR : g.curX;
-    const ny = dist > maxR ? g.startY + (dy / dist) * maxR : g.curY;
+    const maxR = 14;
+    const nx = Math.round(dist > maxR ? sx + (dx / dist) * maxR : cx);
+    const ny = Math.round(dist > maxR ? sy + (dy / dist) * maxR : cy);
 
-    ctx.fillStyle = g.action === "peek" ? "#fde047" : g.action === "up" || g.action === "down" ? "#38bdf8" : "#e2e8f0";
-    ctx.beginPath();
-    ctx.arc(nx, ny, 14, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = g.action === "peek" ? "#d4742c" : g.action === "up" || g.action === "down" ? "#a3d497" : "#78a86f";
+    ctx.fillRect(nx - 5, ny - 5, 10, 10);
     ctx.restore();
   }
 }

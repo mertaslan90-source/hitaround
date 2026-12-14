@@ -1,11 +1,11 @@
 import {
-  GADGETS,
+  GEAR_SLOTS,
   MAX_SKILL_LEVEL,
   OUTFITS,
   STAGES,
   WEAPONS,
   attackPrepMultiplier,
-  getGadget,
+  getGearBonus,
   getStage,
   getWeapon,
   skillUpgradeCost,
@@ -49,17 +49,57 @@ const screens = {
 
 const uiOverlay = document.getElementById("ui-overlay");
 const hudOverlay = document.getElementById("hud-overlay");
+const warConsole = document.getElementById("war-console");
 const hudBanner = document.getElementById("hud-round-banner");
 
-const controller = new InputController(canvas, (input) => {
+function dispatchAction(payload) {
   if (!sim || mode === "demo") return;
   sound.unlock();
   if (mode === "online_peer") {
-    net.sendInput(input);
+    net.sendInput(payload);
   } else {
-    sim.setInput(localSlot, input);
+    sim.setInput(localSlot, payload);
   }
-});
+}
+
+function triggerOrdnance(ordType) {
+  if (!sim || mode === "demo") return;
+  sound.unlock();
+  sound.playClick();
+  const me = sim.soldiers[localSlot];
+  if (!me) return;
+  if (ordType === "cycle_weapon") {
+    cycleWeapon(1);
+    return;
+  }
+  dispatchAction({
+    action: me.state === "peeking" || me.state === "firing" ? "peek" : "cover",
+    aimY: me.aimY || 400,
+    ordnance: ordType,
+  });
+}
+
+function cycleWeapon(step = 1) {
+  if (!sim || mode === "demo") return;
+  const me = sim.soldiers[localSlot];
+  if (!me) return;
+  const pool = profile.unlockedWeapons?.length ? profile.unlockedWeapons : ["carbine"];
+  const idx = Math.max(0, pool.indexOf(me.weaponId));
+  const nextId = pool[(idx + step + pool.length) % pool.length];
+  if (nextId === me.weaponId) return;
+  sound.playClick();
+  dispatchAction({
+    action: me.state === "peeking" || me.state === "firing" ? "peek" : "cover",
+    aimY: me.aimY || 400,
+    weaponId: nextId,
+  });
+}
+
+const controller = new InputController(
+  canvas,
+  (input) => dispatchAction(input),
+  (hotkey) => triggerOrdnance(hotkey)
+);
 
 // ---------------- Screen & i18n Management ----------------
 
@@ -70,6 +110,7 @@ function showScreen(name) {
   const inMatch = name === null;
   uiOverlay.classList.toggle("hidden", inMatch);
   hudOverlay.classList.toggle("hidden", !inMatch);
+  warConsole.classList.toggle("hidden", !inMatch);
 }
 
 function applyTranslations() {
@@ -96,9 +137,8 @@ function refreshProfileUI() {
   document.getElementById("btn-mute").textContent = profile.muted ? "🔇" : "🔊";
 
   const stg = getStage(profile.selectedStage);
-  document.getElementById("home-stage-chip").textContent = `${stg.requiresOxygenSuit ? "👨‍🚀" : "🏔️"} ${stg.name[profile.lang] || stg.name.tr}`;
+  document.getElementById("home-stage-chip").textContent = `▸ ${stg.name[profile.lang] || stg.name.tr}`;
 
-  // Update net pill
   const pill = document.getElementById("net-status-pill");
   if (net.connected) {
     pill.classList.remove("offline");
@@ -107,6 +147,18 @@ function refreshProfileUI() {
     pill.classList.add("offline");
     pill.textContent = `○ ${t(profile.lang, "offlineMode")}`;
   }
+}
+
+function buildLoadout() {
+  return {
+    name: profile.name,
+    level: profile.level,
+    weaponId: profile.equippedWeapon,
+    gadgetId: profile.equippedGadget,
+    outfitId: profile.equippedOutfit,
+    gear: { ...(profile.gear || { boots: 0, legs: 0, armor: 0, helmet: 0 }) },
+    skillLevel: profile.skillLevel,
+  };
 }
 
 // ---------------- Simulation Lifecycle ----------------
@@ -137,20 +189,11 @@ function startSoloMatch(stageIndex = profile.selectedStage) {
   localSlot = 0;
   matchCompletedHandled = false;
 
-  const loadout = {
-    name: profile.name,
-    level: profile.level,
-    weaponId: profile.equippedWeapon,
-    gadgetId: profile.equippedGadget,
-    outfitId: profile.equippedOutfit,
-    skillLevel: profile.skillLevel,
-  };
-
   sim = new GameSimulation({
     stageIndex,
     isDemo: false,
     isAuthority: true,
-    playerLoadout: loadout,
+    playerLoadout: buildLoadout(),
     aiDifficulty: "medium",
     onEvent: handleSimEvent,
   });
@@ -197,10 +240,16 @@ function handleSimEvent(evt) {
     sound.playShot(evt.ammoType);
   } else if (evt.type === "tower_decal") {
     sound.playTowerImpact(evt.ammoType, getStage(sim.stageIndex).biome);
-  } else if (evt.type === "hit") {
+  } else if (evt.type === "hit" || evt.type === "bleed") {
     if (evt.attackerId === localSlot || evt.targetId === localSlot) sound.playHit();
   } else if (evt.type === "spiral") {
     if (evt.soldierId === localSlot) sound.playSpiral();
+  } else if (evt.type === "airstrike_call") {
+    sound.playAirStrikeCall();
+  } else if (evt.type === "bomb_whistle") {
+    sound.playBombWhistle();
+  } else if (evt.type === "gas_deploy") {
+    sound.playGasHiss();
   } else if (evt.type === "ko") {
     sound.playKO();
   } else if (evt.type === "round_end") {
@@ -237,7 +286,6 @@ function finishMatch(evt) {
     stageIndex: sim.stageIndex,
   });
 
-  // Sync leaderboard if online
   fetch(`${net.getApiBaseUrl()}/api/leaderboard`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -260,13 +308,13 @@ function finishMatch(evt) {
   if (rewards.leveledUp) {
     const b = document.createElement("span");
     b.className = "res-badge";
-    b.textContent = `⭐ ${t(profile.lang, "levelUp")} (Svy ${profile.level})`;
+    b.textContent = `★ ${t(profile.lang, "levelUp")} (SVY ${profile.level})`;
     badgesEl.appendChild(b);
   }
   if (rewards.stageUnlocked) {
     const b = document.createElement("span");
     b.className = "res-badge";
-    b.textContent = `🚀 ${t(profile.lang, "stageUnlocked")}`;
+    b.textContent = `▸ ${t(profile.lang, "stageUnlocked")}`;
     badgesEl.appendChild(b);
   }
 
@@ -295,37 +343,58 @@ function updateHud() {
   }
 
   const me = sim.soldiers[localSlot];
-  if (me) {
-    controller.setBaseAimY(me.y);
-    const w = getWeapon(me.weaponId);
-    const g = getGadget(me.gadgetId);
-    document.getElementById("hud-weapon-name").textContent = w.name[profile.lang] || w.name.tr;
-    document.getElementById("hud-ammo-text").textContent = me.reloadTimer > 0 ? t(profile.lang, "reloading") : `${me.ammo}/${me.maxAmmo}`;
+  if (!me) return;
+  controller.setBaseAimY(me.y);
+  const w = getWeapon(me.weaponId);
+  document.getElementById("hud-weapon-name").textContent = w.name[profile.lang] || w.name.tr;
+  document.getElementById("hud-ammo-text").textContent =
+    me.reloadTimer > 0 ? t(profile.lang, "reloading") : `${me.ammo}/${me.maxAmmo}`;
 
-    const stateKey =
-      me.state === "spiral_up" || me.state === "spiral_down"
-        ? "spinningLabel"
-        : me.state === "peeking" || me.state === "firing"
-          ? "peekingLabel"
-          : "coverLabel";
-    document.getElementById("hud-state-badge").textContent = t(profile.lang, stateKey);
-    document.getElementById("hud-skill-badge").textContent = `⚡ ${me.prepDuration.toFixed(2)}s`;
+  const stateEl = document.getElementById("hud-state-badge");
+  let stateKey =
+    me.state === "spiral_up" || me.state === "spiral_down"
+      ? "spinningLabel"
+      : me.state === "peeking" || me.state === "firing"
+        ? "peekingLabel"
+        : "coverLabel";
+  if (me.inGas) stateKey = "gassedLabel";
+  else if (me.bleedTimer > 0) stateKey = "bleedingLabel";
 
-    document.getElementById("hud-gadget-icon").textContent = g.icon;
-    const gBtn = document.getElementById("btn-gadget");
-    const cdEl = document.getElementById("hud-gadget-cd");
-    if (me.gadgetCooldown > 0) {
-      gBtn.classList.add("cooldown");
-      cdEl.textContent = `${Math.ceil(me.gadgetCooldown)}s`;
+  stateEl.textContent = t(profile.lang, stateKey);
+  stateEl.classList.toggle("danger", me.bleedTimer > 0 || me.inGas);
+  document.getElementById("hud-skill-badge").textContent = `⚡${me.prepDuration.toFixed(2)}s`;
+
+  // Update stable bottom War Console keys
+  const ordKeys = [
+    ["btn-ord-frag", "cd-frag", me.ordnanceCd?.frag || 0],
+    ["btn-ord-smoke", "cd-smoke", me.ordnanceCd?.smoke || 0],
+    ["btn-ord-gas", "cd-teargas", me.ordnanceCd?.teargas || 0],
+    ["btn-plate", "cd-plate", me.ordnanceCd?.plate || 0],
+  ];
+  for (const [btnId, cdId, cdVal] of ordKeys) {
+    const b = document.getElementById(btnId);
+    const lbl = document.getElementById(cdId);
+    if (cdVal > 0) {
+      b.classList.add("cooldown");
+      lbl.textContent = `${Math.ceil(cdVal)}s`;
     } else {
-      gBtn.classList.remove("cooldown");
-      cdEl.textContent = "HAZIR";
+      b.classList.remove("cooldown");
+      lbl.textContent = t(profile.lang, "readyTag");
     }
+  }
 
-    // Realistic rapid-breathing cue when adrenaline/low HP in cover
-    if (me.state !== "dead" && (me.hp < 55 || me.adrenaline > 0.72)) {
-      sound.playBreath(Math.min(1, me.adrenaline + (1 - me.hp / me.maxHp) * 0.5));
-    }
+  const airBtn = document.getElementById("btn-ord-airstrike");
+  const airLbl = document.getElementById("cd-airstrike");
+  if (me.airstrikeUsed) {
+    airBtn.classList.add("used");
+    airLbl.textContent = t(profile.lang, "usedZero");
+  } else {
+    airBtn.classList.remove("used");
+    airLbl.textContent = t(profile.lang, "armedOne");
+  }
+
+  if (me.state !== "dead" && (me.hp < 55 || me.adrenaline > 0.72)) {
+    sound.playBreath(Math.min(1, me.adrenaline + (1 - me.hp / me.maxHp) * 0.5));
   }
 }
 
@@ -333,8 +402,9 @@ function updateHud() {
 
 function renderArmory() {
   document.getElementById("armory-coins").textContent = profile.coins;
-  const prepSec = (0.34 * attackPrepMultiplier(profile.skillLevel)).toFixed(2);
-  document.getElementById("skill-level-label").textContent = `Skill Svy ${profile.skillLevel}/${MAX_SKILL_LEVEL}`;
+  const gearBonus = getGearBonus(profile.gear);
+  const prepSec = (0.34 * attackPrepMultiplier(profile.skillLevel) * gearBonus.prepSpeedMult).toFixed(2);
+  document.getElementById("skill-level-label").textContent = `SKİLL SVY ${profile.skillLevel}/${MAX_SKILL_LEVEL}`;
   document.getElementById("skill-prep-label").textContent = `${t(profile.lang, "prepTime")}: ${prepSec}s`;
 
   const upgBtn = document.getElementById("btn-upgrade-skill");
@@ -343,26 +413,70 @@ function renderArmory() {
     upgBtn.disabled = true;
   } else {
     const cost = skillUpgradeCost(profile.skillLevel);
-    upgBtn.textContent = `${t(profile.lang, "skillUpgrade")} (${cost}🪙)`;
+    upgBtn.textContent = `${t(profile.lang, "skillUpgrade")} (${cost})`;
     upgBtn.disabled = profile.coins < cost;
   }
 
   const list = document.getElementById("armory-list");
   list.innerHTML = "";
 
-  const items = currentArmoryTab === "weapons" ? WEAPONS : currentArmoryTab === "gadgets" ? GADGETS : OUTFITS;
-  const unlockedArr =
-    currentArmoryTab === "weapons"
-      ? profile.unlockedWeapons
-      : currentArmoryTab === "gadgets"
-        ? profile.unlockedGadgets
-        : profile.unlockedOutfits;
-  const equippedId =
-    currentArmoryTab === "weapons"
-      ? profile.equippedWeapon
-      : currentArmoryTab === "gadgets"
-        ? profile.equippedGadget
-        : profile.equippedOutfit;
+  if (currentArmoryTab === "gear") {
+    for (const slot of GEAR_SLOTS) {
+      const curTier = profile.gear?.[slot.id] || 0;
+      const tierObj = slot.tiers[curTier];
+      const nextTier = slot.tiers[curTier + 1];
+
+      const card = document.createElement("div");
+      card.className = "item-card";
+
+      const head = document.createElement("div");
+      head.className = "item-head";
+      const title = document.createElement("strong");
+      title.textContent = `${slot.name[profile.lang] || slot.name.tr} — [${tierObj[profile.lang] || tierObj.tr}]`;
+      head.appendChild(title);
+
+      const btn = document.createElement("button");
+      btn.className = nextTier ? "btn-primary small" : "btn-glass small";
+      if (!nextTier) {
+        btn.textContent = t(profile.lang, "maxTier");
+        btn.disabled = true;
+      } else {
+        btn.textContent = `${t(profile.lang, "upgradeTier")} (${nextTier.cost})`;
+        btn.disabled = profile.coins < nextTier.cost;
+        btn.onclick = () => {
+          if (profile.coins < nextTier.cost) return;
+          sound.playVictory();
+          profile.coins -= nextTier.cost;
+          profile.gear[slot.id] = curTier + 1;
+          saveProfile(profile);
+          refreshProfileUI();
+          renderArmory();
+        };
+      }
+      head.appendChild(btn);
+      card.appendChild(head);
+
+      const desc = document.createElement("p");
+      desc.className = "item-desc";
+      desc.textContent = slot.desc[profile.lang] || slot.desc.tr;
+      card.appendChild(desc);
+
+      const pips = document.createElement("div");
+      pips.className = "tier-pips";
+      for (let i = 0; i < 3; i++) {
+        const pip = document.createElement("div");
+        pip.className = `tier-pip${i < curTier ? " filled" : ""}`;
+        pips.appendChild(pip);
+      }
+      card.appendChild(pips);
+      list.appendChild(card);
+    }
+    return;
+  }
+
+  const items = currentArmoryTab === "weapons" ? WEAPONS : OUTFITS;
+  const unlockedArr = currentArmoryTab === "weapons" ? profile.unlockedWeapons : profile.unlockedOutfits;
+  const equippedId = currentArmoryTab === "weapons" ? profile.equippedWeapon : profile.equippedOutfit;
 
   for (const item of items) {
     const unlocked = unlockedArr.includes(item.id);
@@ -373,7 +487,7 @@ function renderArmory() {
     const head = document.createElement("div");
     head.className = "item-head";
     const title = document.createElement("strong");
-    title.textContent = `${item.icon ? item.icon + " " : ""}${item.name[profile.lang] || item.name.tr}`;
+    title.textContent = `${item.name[profile.lang] || item.name.tr}${item.caliber ? ` [${item.caliber}]` : ""}`;
     head.appendChild(title);
 
     const actionBtn = document.createElement("button");
@@ -386,7 +500,6 @@ function renderArmory() {
       actionBtn.onclick = () => {
         sound.playClick();
         if (currentArmoryTab === "weapons") profile.equippedWeapon = item.id;
-        else if (currentArmoryTab === "gadgets") profile.equippedGadget = item.id;
         else profile.equippedOutfit = item.id;
         saveProfile(profile);
         renderArmory();
@@ -395,7 +508,7 @@ function renderArmory() {
       actionBtn.textContent = t(profile.lang, "lockedLvl", { lvl: item.unlockLevel });
       actionBtn.disabled = true;
     } else {
-      actionBtn.textContent = `${t(profile.lang, "unlock")} (${item.cost}🪙)`;
+      actionBtn.textContent = `${t(profile.lang, "unlock")} (${item.cost})`;
       actionBtn.disabled = profile.coins < item.cost;
       actionBtn.onclick = () => {
         if (profile.coins < item.cost) return;
@@ -403,7 +516,6 @@ function renderArmory() {
         profile.coins -= item.cost;
         unlockedArr.push(item.id);
         if (currentArmoryTab === "weapons") profile.equippedWeapon = item.id;
-        else if (currentArmoryTab === "gadgets") profile.equippedGadget = item.id;
         else profile.equippedOutfit = item.id;
         saveProfile(profile);
         refreshProfileUI();
@@ -444,7 +556,6 @@ function renderStageMap() {
   const list = document.getElementById("stage-map-list");
   list.innerHTML = "";
 
-  // Render from Galactic (top) down to Earth (bottom) to visually tell the vertical ascent story!
   const acts = [
     { key: "galactic", label: t(profile.lang, "actGalactic") },
     { key: "sky", label: t(profile.lang, "actSky") },
@@ -474,7 +585,7 @@ function renderStageMap() {
 
       const btn = document.createElement("button");
       btn.className = isSelected ? "btn-glass small" : "btn-primary small";
-      btn.textContent = isSelected ? t(profile.lang, "selected") : unlocked ? t(profile.lang, "selectStage") : `🔒 Svy ${stg.unlockLevel}`;
+      btn.textContent = isSelected ? t(profile.lang, "selected") : unlocked ? t(profile.lang, "selectStage") : `🔒 SVY ${stg.unlockLevel}`;
       btn.disabled = !unlocked || isSelected;
       btn.onclick = () => {
         sound.playClick();
@@ -508,9 +619,9 @@ async function renderLeaderboard() {
       row.className = "lb-row";
       row.innerHTML = `
         <strong>#${idx + 1}</strong>
-        <span>${e.name} <small>(Svy ${e.level})</small></span>
-        <span>🏆 ${e.wins}</span>
-        <span>⚔️ ${e.kills}</span>
+        <span>${e.name} <small>(SVY ${e.level})</small></span>
+        <span>W:${e.wins}</span>
+        <span>K:${e.kills}</span>
       `;
       list.appendChild(row);
     });
@@ -563,14 +674,14 @@ function renderRoomLobby(room) {
     const isMe = slot.playerId === net.playerId;
     const nameEl = document.createElement("div");
     nameEl.className = "slot-name";
-    nameEl.textContent = `${slot.name}${isMe ? " (Sen)" : ""}`;
+    nameEl.textContent = `${slot.name}${isMe ? " (SEN)" : ""}`;
     card.appendChild(nameEl);
 
     const tagEl = document.createElement("div");
     tagEl.className = "slot-tag";
     tagEl.textContent =
       slot.mode === "human"
-        ? `${t(profile.lang, "humanMode")} • Svy ${slot.level || 1}`
+        ? `${t(profile.lang, "humanMode")} • SVY ${slot.level || 1}`
         : slot.mode === "open"
           ? t(profile.lang, "openMode")
           : `${t(profile.lang, "aiMode")} (${slot.aiDiff})`;
@@ -630,7 +741,7 @@ document.getElementById("input-player-name").addEventListener("change", (e) => {
   if (val) {
     profile.name = val;
     saveProfile(profile);
-    net.send("hello", { name: profile.name, level: profile.level });
+    net.send("hello", { name: profile.name, level: profile.level, loadout: buildLoadout() });
   }
 });
 
@@ -640,7 +751,6 @@ document.getElementById("btn-quickmatch").addEventListener("click", () => {
   sound.unlock();
   sound.playClick();
   if (!net.connected) {
-    // Graceful instant fallback if offline
     startSoloMatch(profile.selectedStage);
     return;
   }
@@ -649,12 +759,7 @@ document.getElementById("btn-quickmatch").addEventListener("click", () => {
     stagePref: profile.selectedStage,
     name: profile.name,
     level: profile.level,
-    loadout: {
-      weaponId: profile.equippedWeapon,
-      gadgetId: profile.equippedGadget,
-      outfitId: profile.equippedOutfit,
-      skillLevel: profile.skillLevel,
-    },
+    loadout: buildLoadout(),
   });
 });
 
@@ -679,12 +784,7 @@ document.getElementById("btn-create-room").addEventListener("click", () => {
     aiDifficulty: "medium",
     name: profile.name,
     level: profile.level,
-    loadout: {
-      weaponId: profile.equippedWeapon,
-      gadgetId: profile.equippedGadget,
-      outfitId: profile.equippedOutfit,
-      skillLevel: profile.skillLevel,
-    },
+    loadout: buildLoadout(),
   });
   if (!ok) {
     document.getElementById("room-error-msg").textContent = "Sunucuya bağlanılıyor...";
@@ -699,12 +799,7 @@ document.getElementById("btn-join-room").addEventListener("click", () => {
     code,
     name: profile.name,
     level: profile.level,
-    loadout: {
-      weaponId: profile.equippedWeapon,
-      gadgetId: profile.equippedGadget,
-      outfitId: profile.equippedOutfit,
-      skillLevel: profile.skillLevel,
-    },
+    loadout: buildLoadout(),
   });
 });
 
@@ -785,13 +880,12 @@ document.getElementById("btn-leaderboard").addEventListener("click", () => {
   showScreen("leaderboard");
 });
 
-document.getElementById("btn-gadget").addEventListener("click", () => {
-  if (!sim || mode === "demo") return;
-  sound.unlock();
-  const me = sim.soldiers[localSlot];
-  const input = { action: me?.state === "peeking" || me?.state === "firing" ? "peek" : "cover", aimY: me?.aimY || 400, gadget: true };
-  if (mode === "online_peer") net.sendInput(input);
-  else sim.setInput(localSlot, input);
+// Stable Bottom War Console Event Listeners
+document.getElementById("btn-wpn-prev").addEventListener("click", () => cycleWeapon(-1));
+document.getElementById("btn-wpn-next").addEventListener("click", () => cycleWeapon(1));
+document.getElementById("btn-plate").addEventListener("click", () => triggerOrdnance("plate"));
+document.querySelectorAll(".ord-key").forEach((btn) => {
+  btn.addEventListener("click", () => triggerOrdnance(btn.getAttribute("data-ord")));
 });
 
 document.getElementById("btn-quit-match").addEventListener("click", () => {
@@ -830,12 +924,7 @@ net.on("welcome", () => {
       code: joinCode,
       name: profile.name,
       level: profile.level,
-      loadout: {
-        weaponId: profile.equippedWeapon,
-        gadgetId: profile.equippedGadget,
-        outfitId: profile.equippedOutfit,
-        skillLevel: profile.skillLevel,
-      },
+      loadout: buildLoadout(),
     });
   }
 });
