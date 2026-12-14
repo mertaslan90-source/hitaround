@@ -1,7 +1,14 @@
-import { PX_H, PX_SCALE, TOWER_RADIUS } from "./config.js";
+import { TOWER_RADIUS, WORLD_H } from "./config.js";
 
-const TEX_W = Math.round(TOWER_RADIUS * 2 * PX_SCALE); // 92 px
-const TEX_H = PX_H;                                   // 800 px
+const TEX_W = TOWER_RADIUS * 2; // 92
+const TEX_H = WORLD_H;          // 800
+
+const TOWER_TEX_PATHS = [
+  "/assets/towers/stone.webp",
+  "/assets/towers/steel.webp",
+  "/assets/towers/concrete.webp",
+  "/assets/towers/space.webp",
+];
 
 export class TowerTextures {
   constructor() {
@@ -9,171 +16,167 @@ export class TowerTextures {
     this.leftCanvas.width = TEX_W;
     this.leftCanvas.height = TEX_H;
     this.leftCtx = this.leftCanvas.getContext("2d");
-    this.leftCtx.imageSmoothingEnabled = false;
 
     this.rightCanvas = document.createElement("canvas");
     this.rightCanvas.width = TEX_W;
     this.rightCanvas.height = TEX_H;
     this.rightCtx = this.rightCanvas.getContext("2d");
-    this.rightCtx.imageSmoothingEnabled = false;
 
-    this.currentBiome = null;
+    this.imgCache = new Map();
+    this.currentStage = null;
+    this.paintedLoaded = false;
+
+    for (const path of TOWER_TEX_PATHS) {
+      const img = new Image();
+      img.onload = () => {
+        if (this.currentStage && this.currentStage.towerTexture === path && !this.paintedLoaded) {
+          this.initStage(this.currentStage);
+        }
+      };
+      img.src = path;
+      this.imgCache.set(path, img);
+    }
   }
 
   initStage(stage) {
-    this.currentBiome = stage.biome;
-    this._paintBaseTower(this.leftCtx, stage, 0);
-    this._paintBaseTower(this.rightCtx, stage, 1);
+    this.currentStage = stage;
+    const texImg = stage.towerTexture ? this.imgCache.get(stage.towerTexture) : null;
+    this.paintedLoaded = Boolean(texImg && texImg.complete && texImg.naturalWidth > 0);
+    this._paintBaseTower(this.leftCtx, stage, texImg, false);
+    this._paintBaseTower(this.rightCtx, stage, texImg, true);
   }
 
-  _paintBaseTower(ctx, stage, seedOffset) {
+  _paintBaseTower(ctx, stage, texImg, mirror) {
     ctx.clearRect(0, 0, TEX_W, TEX_H);
 
-    // 2px hi-bit cylindrical shading bands
-    for (let x = 0; x < TEX_W; x += 2) {
-      const u = x / TEX_W;
-      let col = stage.towerBase;
-      if (u < 0.14 || u > 0.82) col = stage.towerDark;
-      else if (u >= 0.18 && u <= 0.40) col = stage.towerLight;
-      ctx.fillStyle = col;
-      ctx.fillRect(x, 0, 2, TEX_H);
-    }
-
-    const biome = stage.biome;
-    const isStone = ["yellow_stone", "jungle", "pyramids", "glacier", "hydro_dam"].includes(biome);
-    const isMetal = ["battleship", "harbor", "volcano", "launch_pad", "cloud_fleet", "stratosphere", "lunar_orbit"].includes(biome);
-
-    if (isStone) {
-      const rowH = 22;
-      for (let row = 0; row * rowH < TEX_H; row++) {
-        const y = row * rowH;
-        const offset = (row % 2) * 20;
-        ctx.fillStyle = "rgba(10,12,10,0.48)";
-        ctx.fillRect(0, y, TEX_W, 2);
-        ctx.fillStyle = "rgba(255,245,210,0.16)";
-        ctx.fillRect(0, y + 2, TEX_W, 2);
-
-        for (let col = -1; col < 4; col++) {
-          const bx = col * 40 + offset;
-          const shade = ((row * 7 + col * 13 + seedOffset * 5) % 7) - 3;
-          ctx.fillStyle = shade > 0 ? "rgba(255,240,190,0.10)" : "rgba(10,10,8,0.14)";
-          ctx.fillRect(bx + 2, y + 4, 36, rowH - 4);
-          ctx.fillStyle = "rgba(10,12,10,0.42)";
-          ctx.fillRect(bx, y, 2, rowH);
-        }
+    if (texImg && texImg.complete && texImg.naturalWidth > 0) {
+      ctx.save();
+      if (mirror) {
+        ctx.translate(TEX_W, 0);
+        ctx.scale(-1, 1);
       }
+      ctx.drawImage(texImg, 0, 0, TEX_W, TEX_H);
+      ctx.restore();
 
-      if (biome === "jungle") {
-        ctx.fillStyle = "#2d4a26";
-        for (let i = 0; i < 28; i++) {
-          const vx = ((i * 29 + seedOffset * 17) % (TEX_W - 14)) + 4;
-          const vy = (i * 46) % (TEX_H - 30);
-          ctx.fillRect(vx, vy, 8, 12);
-          ctx.fillRect(vx + 2, vy + 12, 4, 8);
-        }
-      } else if (biome === "glacier") {
-        ctx.fillStyle = "rgba(225,235,240,0.42)";
-        for (let i = 0; i < 28; i++) {
-          const fx = (i * 22 + seedOffset * 13) % TEX_W;
-          const fy = (i * 42) % TEX_H;
-          ctx.fillRect(fx, fy, 16, 4);
-        }
-      }
-    } else if (isMetal) {
-      const panelH = 44;
-      for (let y = 0; y < TEX_H; y += panelH) {
-        ctx.fillStyle = "rgba(8,10,10,0.55)";
-        ctx.fillRect(0, y, TEX_W, 2);
-        ctx.fillStyle = "rgba(220,235,225,0.18)";
-        ctx.fillRect(0, y + 2, TEX_W, 2);
-        const vx = Math.round(((y / panelH) % 2 === 0 ? 0.35 : 0.65) * TEX_W);
-        ctx.fillStyle = "rgba(8,10,10,0.45)";
-        ctx.fillRect(vx, y, 2, panelH);
-
-        ctx.fillStyle = "rgba(220,230,220,0.35)";
-        for (let rx = 8; rx < TEX_W - 4; rx += 14) {
-          ctx.fillRect(rx, y + 6, 2, 2);
-          ctx.fillRect(rx, y + panelH - 6, 2, 2);
-        }
-      }
-
-      if (biome === "harbor" || biome === "launch_pad") {
-        ctx.fillStyle = "#c98c2c";
-        for (let y = 120; y < TEX_H; y += 268) {
-          ctx.fillRect(0, y, TEX_W, 10);
-          ctx.fillStyle = "#161a16";
-          for (let sx = 0; sx < TEX_W; sx += 16) {
-            ctx.fillRect(sx, y, 8, 10);
-          }
-          ctx.fillStyle = "#c98c2c";
-        }
-      }
+      // Subtle atmospheric stage tint
+      ctx.fillStyle = stage.towerBase;
+      ctx.globalAlpha = 0.14;
+      ctx.fillRect(0, 0, TEX_W, TEX_H);
+      ctx.globalAlpha = 1;
     } else {
-      for (let y = 0; y < TEX_H; y += 34) {
-        ctx.fillStyle = "rgba(8,10,8,0.55)";
-        ctx.fillRect(0, y, TEX_W, 2);
-        ctx.fillStyle = biome === "deep_nebula" ? "rgba(120,224,200,0.28)" : "rgba(163,212,151,0.22)";
-        ctx.fillRect(8, y + 8, TEX_W - 16, 2);
-      }
+      const grad = ctx.createLinearGradient(0, 0, TEX_W, 0);
+      grad.addColorStop(0.0, stage.towerDark);
+      grad.addColorStop(0.28, stage.towerLight);
+      grad.addColorStop(0.65, stage.towerBase);
+      grad.addColorStop(1.0, stage.towerDark);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, TEX_W, TEX_H);
     }
 
-    // Gritty 2px hi-bit surface grain
-    for (let i = 0; i < 360; i++) {
-      const gx = ((i * 37 + seedOffset * 23) % (TEX_W - 2));
-      const gy = ((i * 73 + seedOffset * 31) % (TEX_H - 2));
-      ctx.fillStyle = i % 2 === 0 ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.08)";
-      ctx.fillRect(gx, gy, 2, 2);
-    }
+    // Cylindrical edge depth wrap shadow
+    const wrap = ctx.createLinearGradient(0, 0, TEX_W, 0);
+    wrap.addColorStop(0.0, "rgba(6, 8, 6, 0.58)");
+    wrap.addColorStop(0.20, "rgba(255, 250, 235, 0.08)");
+    wrap.addColorStop(0.55, "rgba(0, 0, 0, 0.04)");
+    wrap.addColorStop(0.84, "rgba(6, 8, 6, 0.42)");
+    wrap.addColorStop(1.0, "rgba(6, 8, 6, 0.65)");
+    ctx.fillStyle = wrap;
+    ctx.fillRect(0, 0, TEX_W, TEX_H);
   }
 
   stampDecal(team, worldY, hitU, ammoType = "bullet", strength = 45, craterRadius = 5) {
     const ctx = team === 0 ? this.leftCtx : this.rightCtx;
     const cx = Math.round((hitU * 0.5 + 0.5) * TEX_W);
-    const cy = Math.round(Math.max(8, Math.min(TEX_H - 8, worldY * PX_SCALE)));
-    const r = Math.max(2, Math.round(craterRadius * PX_SCALE * (0.75 + strength / 160)));
+    const cy = Math.round(Math.max(8, Math.min(TEX_H - 8, worldY)));
+    const r = Math.max(2.5, craterRadius * (0.75 + strength / 160));
 
+    ctx.save();
     if (ammoType === "explosive") {
-      // Jagged 2px hi-bit blast crater + radiating cracks
-      for (let dy = -r - 4; dy <= r + 4; dy += 2) {
-        for (let dx = -r - 4; dx <= r + 4; dx += 2) {
-          const d = Math.hypot(dx, dy);
-          if (d <= r) {
-            ctx.fillStyle = d <= r * 0.55 ? "#0a0a08" : "#26211c";
-            ctx.fillRect(cx + dx, cy + dy, 2, 2);
-          } else if (d <= r + 4 && (dx + dy) % 4 === 0) {
-            ctx.fillStyle = "rgba(15,12,10,0.65)";
-            ctx.fillRect(cx + dx, cy + dy, 2, 2);
-          }
+      // Heavy blackened blast crater with chipped rim and radiating fracture cracks
+      const soot = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * 2.1);
+      soot.addColorStop(0, "rgba(10, 8, 6, 0.96)");
+      soot.addColorStop(0.55, "rgba(28, 22, 18, 0.85)");
+      soot.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = soot;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#0b0908";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(12, 10, 8, 0.85)";
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
+        const len = r * (1.2 + Math.random() * 1.1);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang) * len * 0.55, cy + Math.sin(ang) * len * 0.55);
+        ctx.lineTo(cx + Math.cos(ang + 0.16) * len, cy + Math.sin(ang + 0.16) * len);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "rgba(245, 225, 185, 0.42)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.9, 0.25, Math.PI * 1.15);
+      ctx.stroke();
+    } else if (ammoType === "plasma") {
+      const burn = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.65);
+      burn.addColorStop(0, "rgba(120, 232, 206, 0.95)");
+      burn.addColorStop(0.45, "rgba(16, 28, 24, 0.92)");
+      burn.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = burn;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Crisp realistic bullet bore hole + stone/metal spall rim
+      ctx.fillStyle = "rgba(14, 12, 10, 0.92)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 238, 200, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.95, 0.25, Math.PI * 1.1);
+      ctx.stroke();
+
+      if (strength >= 44) {
+        ctx.strokeStyle = "rgba(15, 12, 10, 0.72)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 3; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(ang) * r * 1.8, cy + Math.sin(ang) * r * 1.8);
+          ctx.stroke();
         }
       }
-      ctx.fillStyle = "rgba(255,230,180,0.4)";
-      ctx.fillRect(cx - r, cy - 2, 2, 4);
-      ctx.fillRect(cx + r, cy, 2, 4);
-    } else if (ammoType === "plasma") {
-      ctx.fillStyle = "#111a18";
-      ctx.fillRect(cx - r, cy - r, r * 2 + 2, r * 2 + 2);
-      ctx.fillStyle = "#78e0c8";
-      ctx.fillRect(cx - 2, cy - 2, 4, 4);
-    } else {
-      ctx.fillStyle = "#12100e";
-      ctx.fillRect(cx - Math.floor(r / 2), cy - Math.floor(r / 2), Math.max(4, r), Math.max(4, r));
-      ctx.fillStyle = "rgba(255,235,195,0.35)";
-      ctx.fillRect(cx + 2, cy + 2, 2, 2);
-      if (strength >= 45) {
-        ctx.fillStyle = "rgba(12,10,8,0.7)";
-        ctx.fillRect(cx - 4, cy, 2, 2);
-        ctx.fillRect(cx + 4, cy - 2, 2, 2);
-      }
     }
+    ctx.restore();
   }
 
   stampBlood(team, worldY, hitU) {
     const ctx = team === 0 ? this.leftCtx : this.rightCtx;
     const cx = Math.round((hitU * 0.5 + 0.5) * TEX_W);
-    const cy = Math.round(Math.max(8, Math.min(TEX_H - 12, worldY * PX_SCALE)));
-    ctx.fillStyle = "#8a1818";
-    ctx.fillRect(cx - 2, cy, 6, 4);
-    ctx.fillStyle = "#b82525";
-    ctx.fillRect(cx, cy + 4, 2, 4);
+    const cy = Math.round(Math.max(8, Math.min(TEX_H - 14, worldY)));
+    ctx.save();
+    ctx.fillStyle = "rgba(130, 18, 18, 0.85)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 4.2, 2.8, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Vertical blood drip streak
+    ctx.strokeStyle = "rgba(165, 24, 24, 0.75)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 2);
+    ctx.lineTo(cx + (Math.random() - 0.5) * 2, cy + 9);
+    ctx.stroke();
+    ctx.restore();
   }
 }

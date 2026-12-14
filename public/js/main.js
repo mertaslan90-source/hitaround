@@ -6,6 +6,7 @@ import {
   WEAPONS,
   attackPrepMultiplier,
   getGearBonus,
+  getOutfit,
   getStage,
   getWeapon,
   skillUpgradeCost,
@@ -349,6 +350,10 @@ function updateHud() {
   controller.setBaseAimY(me.y);
   const w = getWeapon(me.weaponId);
   document.getElementById("hud-weapon-name").textContent = w.name[profile.lang] || w.name.tr;
+  const wpnThumb = document.getElementById("hud-weapon-thumb");
+  if (wpnThumb && w.icon && wpnThumb.getAttribute("src") !== w.icon) {
+    wpnThumb.src = w.icon;
+  }
   document.getElementById("hud-ammo-text").textContent =
     me.reloadTimer > 0 ? t(profile.lang, "reloading") : `${me.ammo}/${me.maxAmmo}`;
 
@@ -422,7 +427,34 @@ function renderArmory() {
   const list = document.getElementById("armory-list");
   list.innerHTML = "";
 
+  const equippedOutfit = getOutfit(profile.equippedOutfit);
+  const equippedWpn = getWeapon(profile.equippedWeapon);
+
+  const buildSoldierPreview = () => {
+    const box = document.createElement("div");
+    box.className = "armory-soldier-preview";
+    const img = document.createElement("img");
+    img.className = "armory-soldier-img";
+    img.src = `${equippedOutfit.spritePrefix || "/assets/soldiers/desert"}_fire.webp`;
+    img.alt = equippedOutfit.name[profile.lang] || equippedOutfit.name.tr;
+    const meta = document.createElement("div");
+    meta.className = "armory-soldier-meta";
+    const title = document.createElement("strong");
+    title.textContent = `${equippedOutfit.name[profile.lang] || equippedOutfit.name.tr} // ${equippedWpn.name[profile.lang] || equippedWpn.name.tr}`;
+    const stats = document.createElement("span");
+    stats.textContent = `+${gearBonus.maxHpBonus} HP • -${Math.round(gearBonus.dmgReduction * 100)}% DMG • +${Math.round((gearBonus.spiralSpeedMult - 1) * 100)}% SPD • ${Math.round(gearBonus.gasResist * 100)}% GAS`;
+    const slotTiers = document.createElement("span");
+    slotTiers.textContent = GEAR_SLOTS.map((s) => `${(s.name[profile.lang] || s.name.tr).split(" ")[0]}:${profile.gear?.[s.id] || 0}/3`).join("  ");
+    meta.appendChild(title);
+    meta.appendChild(stats);
+    meta.appendChild(slotTiers);
+    box.appendChild(img);
+    box.appendChild(meta);
+    return box;
+  };
+
   if (currentArmoryTab === "gear") {
+    list.appendChild(buildSoldierPreview());
     for (const slot of GEAR_SLOTS) {
       const curTier = profile.gear?.[slot.id] || 0;
       const tierObj = slot.tiers[curTier];
@@ -476,6 +508,10 @@ function renderArmory() {
     return;
   }
 
+  if (currentArmoryTab === "outfits") {
+    list.appendChild(buildSoldierPreview());
+  }
+
   const items = currentArmoryTab === "weapons" ? WEAPONS : OUTFITS;
   const unlockedArr = currentArmoryTab === "weapons" ? profile.unlockedWeapons : profile.unlockedOutfits;
   const equippedId = currentArmoryTab === "weapons" ? profile.equippedWeapon : profile.equippedOutfit;
@@ -527,10 +563,27 @@ function renderArmory() {
     head.appendChild(actionBtn);
     card.appendChild(head);
 
+    const mediaRow = document.createElement("div");
+    mediaRow.className = "item-media-row";
+    if (currentArmoryTab === "weapons" && item.icon) {
+      const wImg = document.createElement("img");
+      wImg.className = "wpn-card-img";
+      wImg.src = item.icon;
+      wImg.alt = item.name[profile.lang] || item.name.tr;
+      mediaRow.appendChild(wImg);
+    } else if (currentArmoryTab === "outfits" && item.spritePrefix) {
+      const oImg = document.createElement("img");
+      oImg.className = "outfit-thumb";
+      oImg.src = `${item.spritePrefix}_cover.webp`;
+      oImg.alt = item.name[profile.lang] || item.name.tr;
+      mediaRow.appendChild(oImg);
+    }
+
     const desc = document.createElement("p");
     desc.className = "item-desc";
     desc.textContent = item.desc[profile.lang] || item.desc.tr;
-    card.appendChild(desc);
+    mediaRow.appendChild(desc);
+    card.appendChild(mediaRow);
 
     if (currentArmoryTab === "weapons") {
       const bars = document.createElement("div");

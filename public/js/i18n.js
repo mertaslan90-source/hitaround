@@ -1,6 +1,6 @@
 export const DICT = {
   tr: {
-    subtitle: "8-BİT TAKTİK KULE MUHAREBESİ",
+    subtitle: "TAKTİK KULE MUHAREBESİ",
     onlinePlayers: "BAĞLI",
     offlineMode: "YEREL MOD",
     levelShort: "SVY",
@@ -95,11 +95,11 @@ export const DICT = {
     o2Active: "O2 Tulumu Aktif",
     leaderboardTitle: "KÜRESEL SAVAŞ SIRALAMASI",
     noRecords: "Henüz kayıt yok. İlk zaferi al!",
-    howToPlay: "8-BİT TAKTİK: İleri sürükle = Çık & Ateş Et • Yukarı/Aşağı = Boruda Tur At • Alttaki konsoldan Silah, Zırh, Sis, CS Gaz ve 1x Hava Saldırısı kullan!",
+    howToPlay: "TAKTİK MUHAREBE: İleri sürükle = Çık & Ateş Et • Yukarı/Aşağı = Boruda Tur At • Alttaki konsoldan Silah, Zırh, Sis, CS Gaz ve 1x Hava Saldırısı kullan!",
     quitMatch: "ÇIK",
   },
   en: {
-    subtitle: "8-BIT TACTICAL TOWER WARFARE",
+    subtitle: "TACTICAL TOWER WARFARE",
     onlinePlayers: "ONLINE",
     offlineMode: "LOCAL MODE",
     levelShort: "LVL",
@@ -194,7 +194,7 @@ export const DICT = {
     o2Active: "O2 Suit Active",
     leaderboardTitle: "GLOBAL WAR LEADERBOARD",
     noRecords: "No records yet. Claim first victory!",
-    howToPlay: "8-BIT TACTICS: Drag forward = Peek & Fire • Up/Down = Spin pipe • Bottom console: Weapons, Armor, Smoke, CS Gas & 1x Diagonal Airstrike!",
+    howToPlay: "TACTICS: Drag forward = Peek & Fire • Up/Down = Spin pipe • Bottom console: Weapons, Armor, Smoke, CS Gas & 1x Diagonal Airstrike!",
     quitMatch: "EXIT",
   },
 };

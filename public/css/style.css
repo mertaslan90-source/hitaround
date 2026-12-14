@@ -89,8 +89,6 @@ html, body {
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
   touch-action: none;
 }
 
@@ -201,7 +199,7 @@ html, body {
   border: 1px solid rgba(120, 168, 111, 0.3);
 }
 
-/* STABLE DOCKED BOTTOM 8-BIT WAR CONSOLE */
+/* STABLE DOCKED BOTTOM TACTICAL WAR CONSOLE */
 #war-console {
   flex-shrink: 0;
   background: linear-gradient(180deg, #161f15 0%, #0b0f0b 100%);
@@ -259,6 +257,16 @@ html, body {
   justify-content: center;
   padding: 0 4px;
   min-width: 0;
+}
+
+.hud-wpn-thumb {
+  width: 34px;
+  height: 22px;
+  object-fit: contain;
+  align-self: center;
+  margin-left: 4px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
 }
 
 #hud-weapon-name {
@@ -373,7 +381,7 @@ html, body {
   color: var(--amber);
 }
 
-/* MENUS & OVERLAYS (8-BIT LINE-BASED MILITARY CONSOLE) */
+/* MENUS & OVERLAYS (LINE-BASED MILITARY CONSOLE) */
 #ui-overlay {
   position: absolute;
   inset: 0;
@@ -766,6 +774,62 @@ button { font-family: inherit; }
 .item-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .item-head strong { font-size: 11.5px; color: var(--phosphor-bright); }
 .item-desc { font-size: 10px; color: var(--muted); margin: 0; }
+
+.item-media-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.wpn-card-img {
+  width: 82px;
+  height: 34px;
+  object-fit: contain;
+  background: #0d140c;
+  border: 1px solid var(--bg-olive-hi);
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+
+.armory-soldier-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #10170f 0%, #090d09 100%);
+  border: 1px solid var(--line-green);
+  padding: 8px 10px;
+}
+
+.armory-soldier-img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  background: #070a07;
+  border: 1px solid var(--brown-hi);
+  flex-shrink: 0;
+}
+
+.armory-soldier-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.armory-soldier-meta strong {
+  font-size: 11px;
+  color: var(--phosphor-bright);
+}
+
+.outfit-thumb {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  background: #070a07;
+  border: 1px solid var(--bg-olive-hi);
+  flex-shrink: 0;
+}
 
 .stat-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stat-row { font-size: 9.5px; color: var(--phosphor); }
