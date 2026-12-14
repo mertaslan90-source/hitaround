@@ -16,14 +16,23 @@ import {
   drawPixelBattleship,
   drawPixelHelicopter,
   drawPixelJet,
-  drawPixelSoldier,
   drawPixelSpaceship,
   drawPixelTank,
 } from "./pixelSprites.js";
+import { drawArticulatedSoldier } from "./soldierRig.js";
 
 function p(v) {
   return Math.round(v * PX_SCALE);
 }
+
+const BG_PATHS = [
+  "/assets/bg/bg_desert.webp",
+  "/assets/bg/bg_jungle.webp",
+  "/assets/bg/bg_battleship.webp",
+  "/assets/bg/bg_winter.webp",
+  "/assets/bg/bg_city.webp",
+  "/assets/bg/bg_space.webp",
+];
 
 export class GameRenderer {
   constructor(canvas, towerTextures) {
@@ -31,12 +40,19 @@ export class GameRenderer {
     this.ctx = canvas.getContext("2d");
     this.towerTextures = towerTextures;
 
-    // Unified 8-bit pixel framebuffer (225x400)
+    // 450x800 Hi-Bit Pixel Buffer (imageSmoothingEnabled = false)
     this.pxCanvas = document.createElement("canvas");
     this.pxCanvas.width = PX_W;
     this.pxCanvas.height = PX_H;
     this.pxCtx = this.pxCanvas.getContext("2d");
     this.pxCtx.imageSmoothingEnabled = false;
+
+    this.bgCache = new Map();
+    for (const path of BG_PATHS) {
+      const img = new Image();
+      img.src = path;
+      this.bgCache.set(path, img);
+    }
 
     this.particles = [];
     this.casings = [];
@@ -81,14 +97,14 @@ export class GameRenderer {
 
   _seedAmbient(stage) {
     this.ambient = [];
-    const count = stage.particleType === "stars" || stage.particleType === "nebula" ? 65 : 36;
+    const count = stage.particleType === "stars" || stage.particleType === "nebula" ? 75 : 44;
     for (let i = 0; i < count; i++) {
       this.ambient.push({
         x: Math.random() * PX_W,
         y: Math.random() * PX_H,
-        vx: (Math.random() - 0.5) * 14,
-        vy: stage.particleType === "embers" ? -(12 + Math.random() * 22) : 14 + Math.random() * 28,
-        size: 1,
+        vx: (Math.random() - 0.5) * 28,
+        vy: stage.particleType === "embers" ? -(24 + Math.random() * 44) : 28 + Math.random() * 56,
+        size: 2,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -102,40 +118,40 @@ export class GameRenderer {
         x: p(evt.x),
         y: p(evt.y),
         color: evt.ammoType === "plasma" ? "#78e0c8" : "#ffba52",
-        intensity: evt.ammoType === "explosive" || evt.ammoType === "rail" ? 0.95 : 0.55,
+        intensity: evt.ammoType === "explosive" || evt.ammoType === "rail" ? 0.95 : 0.58,
         life: 0.14,
         maxLife: 0.14,
       });
       this.casings.push({
-        x: p(evt.x) - evt.dir * 4,
-        y: p(evt.y) + 2,
-        vx: -evt.dir * (20 + Math.random() * 22),
-        vy: -(36 + Math.random() * 22),
-        life: 0.8,
+        x: p(evt.x) - evt.dir * 8,
+        y: p(evt.y) + 4,
+        vx: -evt.dir * (40 + Math.random() * 45),
+        vy: -(72 + Math.random() * 45),
+        life: 0.85,
       });
       if (evt.ammoType === "explosive" || evt.ammoType === "rail") {
-        this.shake = Math.max(this.shake, 4.5);
+        this.shake = Math.max(this.shake, 7);
       }
     } else if (evt.type === "tower_decal") {
       this.towerTextures.stampDecal(evt.team, evt.y, evt.hitU, evt.ammoType, evt.strength, evt.craterRadius);
       this._spawnImpactParticles(p(evt.x), p(evt.y), evt.ammoType, stage);
       if (evt.ammoType === "explosive") {
-        this.shake = Math.max(this.shake, 11);
+        this.shake = Math.max(this.shake, 16);
         this.lights.push({
           x: p(evt.x),
           y: p(evt.y),
           color: "#ff9933",
           intensity: 1.0,
-          life: 0.32,
-          maxLife: 0.32,
+          life: 0.34,
+          maxLife: 0.34,
         });
       }
     } else if (evt.type === "hit") {
-      this.shake = Math.max(this.shake, 5);
+      this.shake = Math.max(this.shake, 8);
       this.popups.push({
         x: p(evt.x),
-        y: p(evt.y) - 4,
-        vy: -18,
+        y: p(evt.y) - 10,
+        vy: -36,
         text: evt.shielded ? `ARM -${evt.damage}` : `-${evt.damage}`,
         color: evt.shielded ? "#a3d497" : "#ffd27a",
         life: 0.95,
@@ -143,42 +159,42 @@ export class GameRenderer {
     } else if (evt.type === "bleed" || evt.type === "bleed_drip") {
       const bx = p(evt.x);
       const by = p(evt.y);
-      const count = evt.type === "bleed" ? 10 : 3;
+      const count = evt.type === "bleed" ? 12 : 4;
       for (let i = 0; i < count; i++) {
         this.particles.push({
           x: bx,
           y: by,
-          vx: (evt.dir || 0) * (10 + Math.random() * 35) + (Math.random() - 0.5) * 28,
-          vy: evt.type === "bleed" ? -(10 + Math.random() * 25) : 8 + Math.random() * 14,
-          size: 1,
+          vx: (evt.dir || 0) * (20 + Math.random() * 70) + (Math.random() - 0.5) * 56,
+          vy: evt.type === "bleed" ? -(20 + Math.random() * 50) : 16 + Math.random() * 28,
+          size: 2,
           color: i % 2 === 0 ? "#c92a2a" : "#7a1212",
-          gravity: 120,
+          gravity: 240,
           life: 0.45 + Math.random() * 0.3,
           maxLife: 0.75,
         });
       }
       if (evt.type === "bleed" && evt.team !== undefined) {
-        this.towerTextures.stampBlood(evt.team, evt.y + 8, (Math.random() - 0.5) * 0.8);
+        this.towerTextures.stampBlood(evt.team, evt.y + 12, (Math.random() - 0.5) * 0.8);
       }
     } else if (evt.type === "gas_deploy") {
       this._spawnGasBurst(p(evt.x), p(evt.y), evt.kind);
     } else if (evt.type === "airstrike_call") {
-      this.shake = Math.max(this.shake, 6);
+      this.shake = Math.max(this.shake, 10);
       this.popups.push({
         x: PX_W / 2,
-        y: 52,
-        vy: -6,
+        y: 104,
+        vy: -12,
         text: "CAS AIRSTRIKE!",
         color: "#ff9b3d",
-        life: 1.5,
+        life: 1.6,
         big: true,
       });
     } else if (evt.type === "ko") {
-      this.shake = Math.max(this.shake, 10);
+      this.shake = Math.max(this.shake, 16);
       this.popups.push({
         x: p(evt.x),
-        y: p(evt.y) - 8,
-        vy: -12,
+        y: p(evt.y) - 16,
+        vy: -24,
         text: "K.O!",
         color: "#e04838",
         life: 1.4,
@@ -188,16 +204,16 @@ export class GameRenderer {
   }
 
   _spawnMuzzleParticles(x, y, dir, color, ammoType) {
-    const count = ammoType === "buckshot" ? 9 : 4;
+    const count = ammoType === "buckshot" ? 12 : 5;
     for (let i = 0; i < count; i++) {
       this.particles.push({
         x,
         y,
-        vx: dir * (35 + Math.random() * 55),
-        vy: (Math.random() - 0.5) * 35,
-        size: i % 2 === 0 ? 2 : 1,
+        vx: dir * (70 + Math.random() * 110),
+        vy: (Math.random() - 0.5) * 70,
+        size: i % 2 === 0 ? 4 : 2,
         color: i % 2 === 0 ? "#fff4c2" : color,
-        gravity: 16,
+        gravity: 32,
         life: 0.16 + Math.random() * 0.1,
         maxLife: 0.26,
       });
@@ -206,32 +222,31 @@ export class GameRenderer {
 
   _spawnImpactParticles(x, y, ammoType, stage) {
     const isBoom = ammoType === "explosive";
-    const count = isBoom ? 26 : 6;
+    const count = isBoom ? 30 : 8;
     const chipColor = ammoType === "plasma" ? "#78e0c8" : stage.towerLight;
     for (let i = 0; i < count; i++) {
       this.particles.push({
         x,
         y,
-        vx: (Math.random() - 0.5) * (isBoom ? 120 : 60),
-        vy: (Math.random() - 0.7) * (isBoom ? 115 : 55),
-        size: isBoom ? (i % 3 === 0 ? 3 : 2) : 1,
+        vx: (Math.random() - 0.5) * (isBoom ? 240 : 120),
+        vy: (Math.random() - 0.7) * (isBoom ? 230 : 110),
+        size: isBoom ? (i % 3 === 0 ? 6 : 4) : 2,
         color: isBoom ? (i % 3 === 0 ? "#fff4c2" : i % 2 === 0 ? "#f97316" : "#3a3530") : chipColor,
-        gravity: isBoom ? 95 : 160,
+        gravity: isBoom ? 190 : 320,
         life: isBoom ? 0.45 + Math.random() * 0.4 : 0.25 + Math.random() * 0.18,
         maxLife: 0.85,
       });
     }
     if (isBoom) {
-      // Rising dark pixel smoke plumes after blast
-      for (let s = 0; s < 7; s++) {
+      for (let s = 0; s < 8; s++) {
         this.particles.push({
-          x: x + (Math.random() - 0.5) * 14,
-          y: y + (Math.random() - 0.5) * 8,
-          vx: (Math.random() - 0.5) * 18,
-          vy: -(16 + Math.random() * 22),
-          size: 4 + (s % 3),
+          x: x + (Math.random() - 0.5) * 28,
+          y: y + (Math.random() - 0.5) * 16,
+          vx: (Math.random() - 0.5) * 36,
+          vy: -(32 + Math.random() * 44),
+          size: 8 + (s % 3) * 4,
           color: s % 2 === 0 ? "#2b2a27" : "#4a4640",
-          gravity: -6,
+          gravity: -12,
           life: 0.9 + Math.random() * 0.5,
           maxLife: 1.4,
         });
@@ -242,15 +257,15 @@ export class GameRenderer {
   _spawnGasBurst(x, y, kind) {
     const colA = kind === "teargas" ? "#9ba632" : "#9ea89e";
     const colB = kind === "teargas" ? "#6c7522" : "#5e665e";
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       this.particles.push({
-        x: x + (Math.random() - 0.5) * 12,
-        y: y + (Math.random() - 0.5) * 10,
-        vx: (Math.random() - 0.5) * 32,
-        vy: -(8 + Math.random() * 18),
-        size: 3 + (i % 3),
+        x: x + (Math.random() - 0.5) * 24,
+        y: y + (Math.random() - 0.5) * 20,
+        vx: (Math.random() - 0.5) * 64,
+        vy: -(16 + Math.random() * 36),
+        size: 6 + (i % 3) * 3,
         color: i % 2 === 0 ? colA : colB,
-        gravity: -4,
+        gravity: -8,
         life: 0.8 + Math.random() * 0.4,
         maxLife: 1.2,
       });
@@ -258,9 +273,8 @@ export class GameRenderer {
   }
 
   stepEffects(dt, stage, time) {
-    this.shake = Math.max(0, this.shake - dt * 26);
+    this.shake = Math.max(0, this.shake - dt * 42);
 
-    // Periodic live background explosions / shooting stars
     this.bgSpawnTimer -= dt;
     if (this.bgSpawnTimer <= 0) {
       if (stage.liveScene === "lunar_spacebattle" || stage.liveScene === "nebula_spacebattle") {
@@ -268,27 +282,27 @@ export class GameRenderer {
         this.shootingStars.push({
           x: Math.random() * PX_W,
           y: Math.random() * (PX_H * 0.55),
-          vx: (Math.random() < 0.5 ? 1 : -1) * (95 + Math.random() * 85),
-          vy: 28 + Math.random() * 32,
+          vx: (Math.random() < 0.5 ? 1 : -1) * (190 + Math.random() * 170),
+          vy: 56 + Math.random() * 64,
           life: 0.55,
         });
         if (Math.random() < 0.65) {
-          const ex = 30 + Math.random() * (PX_W - 60);
-          const ey = 65 + Math.random() * 180;
+          const ex = 60 + Math.random() * (PX_W - 120);
+          const ey = 130 + Math.random() * 360;
           this.bgExplosions.push({ x: ex, y: ey, life: 0.55, maxLife: 0.55, color: "#ff9933" });
           this.lights.push({ x: ex, y: ey, color: "#ff9933", intensity: 0.45, life: 0.25, maxLife: 0.25 });
         }
       } else if (stage.liveScene === "city_bombers" || stage.liveScene === "battleship_cannons") {
         this.bgSpawnTimer = 1.2 + Math.random() * 1.4;
-        const ex = 65 + Math.random() * 95;
-        const ey = stage.liveScene === "battleship_cannons" ? 210 + Math.random() * 65 : 190 + Math.random() * 90;
+        const ex = 130 + Math.random() * 190;
+        const ey = stage.liveScene === "battleship_cannons" ? 420 + Math.random() * 130 : 380 + Math.random() * 180;
         this.bgExplosions.push({ x: ex, y: ey, life: 0.65, maxLife: 0.65, color: "#ff8c2b" });
         this.lights.push({ x: ex, y: ey, color: "#ff9b3d", intensity: 0.55, life: 0.3, maxLife: 0.3 });
       } else {
         this.bgSpawnTimer = 1.8 + Math.random() * 1.5;
         if (Math.random() < 0.55) {
-          const ex = 75 + Math.random() * 75;
-          const ey = 250 + Math.random() * 60;
+          const ex = 150 + Math.random() * 150;
+          const ey = 500 + Math.random() * 120;
           this.bgExplosions.push({ x: ex, y: ey, life: 0.5, maxLife: 0.5, color: "#f59e0b" });
           this.lights.push({ x: ex, y: ey, color: "#f59e0b", intensity: 0.35, life: 0.22, maxLife: 0.22 });
         }
@@ -310,30 +324,29 @@ export class GameRenderer {
       return l.life > 0;
     });
 
-    // Ambient atmosphere motion
     for (const a of this.ambient) {
       a.phase += dt * 2.2;
       if (stage.particleType === "rain") {
-        a.x -= 48 * dt;
-        a.y += 220 * dt;
+        a.x -= 96 * dt;
+        a.y += 440 * dt;
       } else if (stage.particleType === "snow") {
-        a.x += Math.sin(a.phase) * 14 * dt;
-        a.y += 32 * dt;
+        a.x += Math.sin(a.phase) * 28 * dt;
+        a.y += 64 * dt;
       } else if (stage.particleType === "stars" || stage.particleType === "nebula") {
         // twinkle
       } else {
-        a.x += (a.vx + Math.sin(a.phase) * 8) * dt;
+        a.x += (a.vx + Math.sin(a.phase) * 16) * dt;
         a.y += a.vy * dt;
       }
-      if (a.y > PX_H + 5) {
-        a.y = -5;
+      if (a.y > PX_H + 10) {
+        a.y = -10;
         a.x = Math.random() * PX_W;
-      } else if (a.y < -5) {
-        a.y = PX_H + 5;
+      } else if (a.y < -10) {
+        a.y = PX_H + 10;
         a.x = Math.random() * PX_W;
       }
-      if (a.x < -5) a.x = PX_W + 5;
-      if (a.x > PX_W + 5) a.x = -5;
+      if (a.x < -10) a.x = PX_W + 10;
+      if (a.x > PX_W + 10) a.x = -10;
     }
 
     this.particles = this.particles.filter((pt) => {
@@ -348,7 +361,7 @@ export class GameRenderer {
     this.casings = this.casings.filter((c) => {
       c.life -= dt;
       if (c.life <= 0) return false;
-      c.vy += 190 * dt;
+      c.vy += 380 * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
       return true;
@@ -393,10 +406,10 @@ export class GameRenderer {
     pctx.save();
     pctx.imageSmoothingEnabled = false;
 
-    if (this.shake > 0.2) {
+    if (this.shake > 0.4) {
       pctx.translate(
-        Math.round((Math.random() - 0.5) * this.shake * PX_SCALE),
-        Math.round((Math.random() - 0.5) * this.shake * PX_SCALE)
+        Math.round((Math.random() - 0.5) * this.shake),
+        Math.round((Math.random() - 0.5) * this.shake)
       );
     }
 
@@ -406,38 +419,53 @@ export class GameRenderer {
     this._drawLowFog(pctx, stage, sim.time);
     this._drawAmbient(pctx, stage, sim.time);
 
-    const entries = sim.soldiers.map((s) => ({ s, pos: sim.getSoldierWorldPos(s) }));
+    const entries = sim.soldiers.map((s) => ({
+      s,
+      pos: sim.getSoldierWorldPos(s),
+    }));
 
-    // 1. Rear soldiers behind towers
+    const isBehindTower = (e) =>
+      e.pos.frontSign < -0.15 && Math.abs(e.pos.x - e.pos.towerX) < TOWER_RADIUS + 12;
+
+    // 1. Back-half spiral stairs wrapping BEHIND both cylinders
+    this._drawSpiralStairsPass(pctx, 0, p(TOWER_LEFT_X), stage, "back");
+    this._drawSpiralStairsPass(pctx, 1, p(TOWER_RIGHT_X), stage, "back");
+
+    // 2. Soldiers climbing behind the towers
     for (const e of entries) {
-      if (e.s.state !== "dead" && e.pos.depthZ < -0.15) {
+      if (e.s.state !== "dead" && isBehindTower(e)) {
         this._drawSoldier(pctx, sim, stage, e, true, lightFlash);
       }
     }
 
-    // 2. Both 8-bit scarred cylindrical towers + 5 collar platforms
-    this._drawTower(pctx, 0, p(TOWER_LEFT_X), stage, lightFlash);
-    this._drawTower(pctx, 1, p(TOWER_RIGHT_X), stage, lightFlash);
+    // 3. Cylindrical Tower Columns (with persistent craters, decals, & blood)
+    this._drawTowerColumn(pctx, 0, p(TOWER_LEFT_X), stage, lightFlash);
+    this._drawTowerColumn(pctx, 1, p(TOWER_RIGHT_X), stage, lightFlash);
 
-    // 3. Front / exposed soldiers
+    // 4. Front-half spiral stairs, handrails, and 5 floor landings IN FRONT of towers
+    this._drawSpiralStairsPass(pctx, 0, p(TOWER_LEFT_X), stage, "front");
+    this._drawSpiralStairsPass(pctx, 1, p(TOWER_RIGHT_X), stage, "front");
+    this._drawFloorLandings(pctx, 0, p(TOWER_LEFT_X), stage);
+    this._drawFloorLandings(pctx, 1, p(TOWER_RIGHT_X), stage);
+
+    // 5. Front / Outer-Cover / Inner-Exposed Soldiers
     for (const e of entries) {
-      if (e.s.state !== "dead" && e.pos.depthZ >= -0.15) {
+      if (e.s.state !== "dead" && !isBehindTower(e)) {
         this._drawSoldier(pctx, sim, stage, e, false, lightFlash);
       }
     }
 
-    // 4. Active Airstrike Fighter Jets diving diagonally!
+    // 6. Active Airstrike Jets diving diagonally
     this._drawAirstrikeJets(pctx, sim);
 
-    // 5. Projectiles, Smoke Clouds, CS Tear Gas Clouds, Particles, Popups
+    // 7. Projectiles, Smoke, CS Gas, Particles, & Chaotic Lighting Flash
     this._drawProjectiles(pctx, sim.projectiles);
     this._drawZones(pctx, sim, sim.time);
     this._drawParticles(pctx);
 
-    // 6. Universal Chaotic Lighting Flash Overlay across ALL assets
     if (lightFlash && lightFlash.intensity > 0.25) {
       pctx.fillStyle = lightFlash.color;
-      pctx.globalAlpha = Math.min(0.18, lightFlash.intensity * 0.18);
+      pctx.globalAlpha = Math.min(0.16, lightFlash.intensity * 0.16);
       pctx.fillRect(0, 0, PX_W, PX_H);
       pctx.globalAlpha = 1;
     }
@@ -450,7 +478,6 @@ export class GameRenderer {
 
     pctx.restore();
 
-    // Blit 225x400 8-bit framebuffer crisply onto main display canvas
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, targetW, targetH);
@@ -458,151 +485,84 @@ export class GameRenderer {
   }
 
   _drawLiveBackground(ctx, stage, time) {
-    // 8-bit dithered vertical sky bands
-    const bands = 16;
-    const bandH = Math.ceil(PX_H / bands);
-    for (let i = 0; i < bands; i++) {
-      ctx.fillStyle = i < 5 ? stage.sky[0] : i < 11 ? stage.sky[1] : stage.sky[2];
-      ctx.fillRect(0, i * bandH, PX_W, bandH);
-      if (i === 4 || i === 10) {
-        ctx.fillStyle = i === 4 ? stage.sky[1] : stage.sky[2];
-        for (let dx = 0; dx < PX_W; dx += 2) {
-          ctx.fillRect(dx, i * bandH + 2, 1, 2);
-        }
+    const bgImg = stage.bgImage ? this.bgCache.get(stage.bgImage) : null;
+    if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+      ctx.drawImage(bgImg, 0, 0, PX_W, PX_H);
+      // Subtle atmospheric tint per stage so every theater feels distinct
+      ctx.fillStyle = stage.sky[0];
+      ctx.globalAlpha = 0.18;
+      ctx.fillRect(0, 0, PX_W, PX_H);
+      ctx.globalAlpha = 1;
+    } else {
+      const bands = 16;
+      const bandH = Math.ceil(PX_H / bands);
+      for (let i = 0; i < bands; i++) {
+        ctx.fillStyle = i < 5 ? stage.sky[0] : i < 11 ? stage.sky[1] : stage.sky[2];
+        ctx.fillRect(0, i * bandH, PX_W, bandH);
       }
     }
 
     const scene = stage.liveScene;
 
     if (scene === "desert_tanks") {
-      // Distant ruined desert towers/dunes + marching 8-bit tanks firing!
-      ctx.fillStyle = "#5c3f24";
-      ctx.fillRect(0, 305, PX_W, 95);
-      ctx.fillStyle = "#7a5330";
-      ctx.fillRect(0, 325, PX_W, 75);
-
-      const t1x = ((time * 16) % (PX_W + 80)) - 40;
-      const t2x = PX_W - ((time * 12 + 90) % (PX_W + 80)) + 40;
+      const t1x = ((time * 32) % (PX_W + 140)) - 70;
+      const t2x = PX_W - ((time * 24 + 180) % (PX_W + 140)) + 70;
       const flash1 = Math.floor(time * 2.2) % 7 === 0;
-      drawPixelTank(ctx, t1x, 342, 1, flash1, false);
-      drawPixelTank(ctx, t2x, 366, -1, false, false);
+      drawPixelTank(ctx, t1x, 704, 1, flash1, false);
+      drawPixelTank(ctx, t2x, 748, -1, false, false);
     } else if (scene === "winter_tanks") {
-      // Ruined snow-covered city street + advancing winter-camo tanks
-      ctx.fillStyle = "#343d45";
-      ctx.fillRect(68, 130, 30, 220);
-      ctx.fillRect(128, 155, 28, 195);
-      ctx.fillStyle = "#8ea1ad";
-      ctx.fillRect(0, 335, PX_W, 65);
-      const t1x = ((time * 13) % (PX_W + 70)) - 35;
-      drawPixelTank(ctx, t1x, 354, 1, Math.floor(time * 2) % 6 === 0, true);
+      const t1x = ((time * 26) % (PX_W + 140)) - 70;
+      drawPixelTank(ctx, t1x, 728, 1, Math.floor(time * 2) % 6 === 0, true);
     } else if (scene === "battleship_cannons") {
-      // Boiling orange-dark billowing smoke plume + broadside battleships + glowing waves!
-      for (let i = 0; i < 6; i++) {
-        const sy = 180 - ((time * 14 + i * 28) % 150);
-        const sx = 112 + Math.sin(time + i) * 14;
-        ctx.fillStyle = i % 2 === 0 ? "rgba(212,133,59,0.55)" : "rgba(42,35,32,0.65)";
-        ctx.fillRect(Math.round(sx - 18), Math.round(sy), 36, 18);
-      }
       const firing = Math.floor(time * 2.5) % 5 === 0;
-      drawPixelBattleship(ctx, 112 + Math.sin(time * 0.6) * 10, 290, firing);
-      // Animated glowing sea waves
-      for (let row = 0; row < 5; row++) {
-        const wy = 294 + row * 22;
-        ctx.fillStyle = row % 2 === 0 ? "#1b2833" : "#273b4a";
-        ctx.fillRect(0, wy, PX_W, 24);
-        ctx.fillStyle = "#d4853b";
-        for (let wx = (Math.floor(time * 20 + row * 9) % 18) - 18; wx < PX_W; wx += 18) {
-          ctx.fillRect(wx, wy + 4, 8, 2);
-        }
-      }
+      drawPixelBattleship(ctx, 225 + Math.sin(time * 0.6) * 18, 560, firing);
     } else if (scene === "jungle_heli") {
-      // Pine silhouettes + sweeping UH-60 helicopter + reflective puddle ground
-      ctx.fillStyle = "#162117";
-      for (let tx = 60; tx < 170; tx += 18) {
-        const th = 70 + (tx % 35);
-        ctx.fillRect(tx, 330 - th, 4, th);
-        ctx.fillRect(tx - 5, 330 - th + 10, 14, 14);
-      }
-      const hx = ((time * 26) % (PX_W + 70)) - 35;
-      drawPixelHelicopter(ctx, hx, 102 + Math.sin(time * 2) * 5, time);
-      ctx.fillStyle = "#1d261e";
-      ctx.fillRect(0, 330, PX_W, 70);
-      // Burning wreck flicker
+      const hx = ((time * 52) % (PX_W + 140)) - 70;
+      drawPixelHelicopter(ctx, hx, 196 + Math.sin(time * 2) * 10, time);
       ctx.fillStyle = Math.floor(time * 8) % 2 === 0 ? "#e06d2b" : "#9c3814";
-      ctx.fillRect(108, 344, 10, 6);
+      ctx.fillRect(216, 706, 18, 10);
     } else if (scene === "city_bombers") {
-      // Bombed skyline + diving fighter jets + rising black smoke
-      const bldgs = [
-        [68, 210, 22],
-        [94, 175, 26],
-        [124, 198, 24],
-        [146, 225, 20],
-      ];
-      for (const [bx, by, bw] of bldgs) {
-        ctx.fillStyle = "#1c211e";
-        ctx.fillRect(bx, by, bw, PX_H - by);
-        ctx.fillStyle = "#323b35";
-        ctx.fillRect(bx + 2, by + 2, bw - 4, 3);
-      }
-      const jx = ((time * 68) % (PX_W + 80)) - 40;
-      const jy = 128 - (jx / PX_W) * 35;
+      const jx = ((time * 136) % (PX_W + 160)) - 80;
+      const jy = 250 - (jx / PX_W) * 70;
       drawPixelJet(ctx, jx, jy, -0.22, true);
     } else if (scene === "launch_rockets" || scene === "volcano_eruption") {
-      ctx.fillStyle = "#1f1410";
-      ctx.fillRect(0, 315, PX_W, 85);
-      const ry = 320 - ((time * 38) % 290);
+      const ry = 640 - ((time * 76) % 580);
       ctx.fillStyle = "#aeb8b0";
-      ctx.fillRect(110, Math.round(ry), 5, 18);
+      ctx.fillRect(220, Math.round(ry), 10, 34);
       ctx.fillStyle = "#ff9933";
-      ctx.fillRect(111, Math.round(ry + 18), 3, 12);
+      ctx.fillRect(222, Math.round(ry + 34), 6, 22);
     } else if (scene === "sky_dogfight" || scene === "stratosphere_jets") {
-      const j1 = ((time * 72) % (PX_W + 70)) - 35;
-      const j2 = PX_W - ((time * 64 + 40) % (PX_W + 70)) + 35;
-      drawPixelJet(ctx, j1, 118, 0.08, true);
-      drawPixelJet(ctx, j2, 165, Math.PI - 0.1, true);
+      const j1 = ((time * 144) % (PX_W + 140)) - 70;
+      const j2 = PX_W - ((time * 128 + 80) % (PX_W + 140)) + 70;
+      drawPixelJet(ctx, j1, 236, 0.08, true);
+      drawPixelJet(ctx, j2, 330, Math.PI - 0.1, true);
     } else if (scene === "lunar_spacebattle" || scene === "nebula_spacebattle") {
-      // Nebula dither bands
-      ctx.fillStyle = "rgba(70,110,75,0.22)";
-      ctx.fillRect(50, 95, 125, 44);
-      ctx.fillStyle = "rgba(120,224,200,0.12)";
-      ctx.fillRect(75, 155, 85, 34);
-
-      // Shooting stars
       for (const st of this.shootingStars) {
         ctx.fillStyle = "#ffffff";
-        ctx.fillRect(Math.round(st.x), Math.round(st.y), 2, 1);
+        ctx.fillRect(Math.round(st.x), Math.round(st.y), 4, 2);
         ctx.fillStyle = "#a3d497";
-        ctx.fillRect(Math.round(st.x - st.vx * 0.04), Math.round(st.y - st.vy * 0.04), 2, 1);
+        ctx.fillRect(Math.round(st.x - st.vx * 0.04), Math.round(st.y - st.vy * 0.04), 4, 2);
       }
-
-      // Dogfighting spaceships!
-      const s1 = ((time * 52) % (PX_W + 60)) - 30;
-      const s2 = PX_W - ((time * 46 + 50) % (PX_W + 60)) + 30;
-      drawPixelSpaceship(ctx, s1, 120 + Math.sin(time * 2) * 14, 1, "#78e0c8");
-      drawPixelSpaceship(ctx, s2, 175 + Math.cos(time * 2.2) * 12, -1, "#e05b44");
-
-      if (scene === "lunar_spacebattle") {
-        ctx.fillStyle = "#3a4045";
-        ctx.fillRect(0, 355, PX_W, 45);
-      }
+      const s1 = ((time * 104) % (PX_W + 120)) - 60;
+      const s2 = PX_W - ((time * 92 + 100) % (PX_W + 120)) + 60;
+      drawPixelSpaceship(ctx, s1, 240 + Math.sin(time * 2) * 28, 1, "#78e0c8");
+      drawPixelSpaceship(ctx, s2, 350 + Math.cos(time * 2.2) * 24, -1, "#e05b44");
     }
 
-    // Active background explosions
     for (const ex of this.bgExplosions) {
       const k = 1 - ex.life / ex.maxLife;
-      const r = Math.round(4 + k * 11);
+      const r = Math.round(8 + k * 22);
       ctx.fillStyle = k < 0.4 ? "#fff4c2" : k < 0.75 ? ex.color : "#38322e";
       ctx.fillRect(Math.round(ex.x - r / 2), Math.round(ex.y - r / 2), r, r);
     }
   }
 
   _drawLowFog(ctx, stage, time) {
-    // Creeping 8-bit tactical ground fog between towers
-    ctx.fillStyle = stage.requiresOxygenSuit ? "rgba(120,224,200,0.06)" : "rgba(195,210,190,0.11)";
+    ctx.fillStyle = stage.requiresOxygenSuit ? "rgba(120,224,200,0.06)" : "rgba(195,210,190,0.10)";
     for (let i = 0; i < 6; i++) {
-      const fx = ((time * (6 + i) + i * 42) % (PX_W + 60)) - 30;
-      const fy = 280 + i * 20;
-      ctx.fillRect(Math.round(fx), fy, 42, 4);
+      const fx = ((time * (12 + i * 2) + i * 84) % (PX_W + 120)) - 60;
+      const fy = 560 + i * 40;
+      ctx.fillRect(Math.round(fx), fy, 84, 8);
     }
   }
 
@@ -613,81 +573,153 @@ export class GameRenderer {
       const ay = Math.round(a.y);
       if (pt === "stars" || pt === "nebula") {
         ctx.fillStyle = Math.sin(time * 2 + a.phase) > 0 ? "#e8f0e8" : "#6c7a6e";
-        ctx.fillRect(ax, ay, 1, 1);
+        ctx.fillRect(ax, ay, 2, 2);
       } else if (pt === "rain") {
         ctx.fillStyle = "rgba(180,205,190,0.52)";
-        ctx.fillRect(ax, ay, 1, 4);
+        ctx.fillRect(ax, ay, 2, 9);
       } else if (pt === "snow") {
-        ctx.fillStyle = "rgba(235,242,245,0.8)";
-        ctx.fillRect(ax, ay, 1, 1);
+        ctx.fillStyle = "rgba(235,242,245,0.82)";
+        ctx.fillRect(ax, ay, 2, 2);
       } else if (pt === "embers") {
-        ctx.fillStyle = "rgba(245,140,45,0.78)";
-        ctx.fillRect(ax, ay, 1, 1);
+        ctx.fillStyle = "rgba(245,140,45,0.8)";
+        ctx.fillRect(ax, ay, 2, 2);
       } else {
         ctx.fillStyle = "rgba(215,190,145,0.3)";
-        ctx.fillRect(ax, ay, 1, 1);
+        ctx.fillRect(ax, ay, 2, 2);
       }
     }
   }
 
-  _drawTower(ctx, team, towerX, stage, lightFlash) {
-    const tex = team === 0 ? this.towerTextures.leftCanvas : this.towerTextures.rightCanvas;
-    const r = p(TOWER_RADIUS); // 22
+  _drawTowerColumn(ctx, team, towerX, stage, lightFlash) {
+    const r = p(TOWER_RADIUS); // 46
     const x0 = towerX - r;
-    const w = r * 2; // 44
+    const w = r * 2; // 92
 
-    // Pipe drop shadow
     ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(x0 + 3, 0, w, PX_H);
+    ctx.fillRect(x0 + 5, 0, w, PX_H);
 
-    // Persistent pixel decal-scarred texture
-    ctx.drawImage(tex, x0, 0, w, PX_H);
+    ctx.drawImage(team === 0 ? this.towerTextures.leftCanvas : this.towerTextures.rightCanvas, x0, 0, w, PX_H);
 
-    // Chaotic light flash rim on tower edge
     if (lightFlash && lightFlash.intensity > 0.25) {
       ctx.fillStyle = lightFlash.color;
-      ctx.globalAlpha = Math.min(0.35, lightFlash.intensity * 0.35);
-      ctx.fillRect(team === 0 ? x0 + w - 2 : x0, 0, 2, PX_H);
+      ctx.globalAlpha = Math.min(0.32, lightFlash.intensity * 0.32);
+      ctx.fillRect(team === 0 ? x0 + w - 4 : x0, 0, 4, PX_H);
       ctx.globalAlpha = 1;
     }
 
-    // Crisp 1px tower frame lines
     ctx.fillStyle = "#0a0d0a";
-    ctx.fillRect(x0, 0, 1, PX_H);
-    ctx.fillRect(x0 + w - 1, 0, 1, PX_H);
+    ctx.fillRect(x0, 0, 2, PX_H);
+    ctx.fillRect(x0 + w - 2, 0, 2, PX_H);
+  }
 
-    // Subtle helical pipe guide steps
-    ctx.fillStyle = "rgba(200,235,184,0.16)";
+  /**
+   * Draws a continuous 3D-wrapping spiral staircase around the cylindrical tower!
+   * pass = 'back' draws rear treads (behind pipe); pass = 'front' draws front treads & handrail.
+   */
+  _drawSpiralStairsPass(ctx, team, towerX, stage, pass) {
+    const dir = team === 0 ? 1 : -1;
+    const innerR = TOWER_RADIUS - 2;
+    const outerR = TOWER_RADIUS + 20;
+    const midR = (innerR + outerR) * 0.5;
+    const stepsPerFloor = 16;
+
+    const treadTop = stage.towerLight;
+    const treadFront = stage.collarColor;
+    const railCol = "#8a9486";
+    const darkInk = "#0a0d0a";
+
+    let prevRailX = null;
+    let prevRailY = null;
+
     for (let f = 0; f < FLOOR_YS.length - 1; f++) {
-      const y1 = p(FLOOR_YS[f]);
-      const y2 = p(FLOOR_YS[f + 1]);
-      for (let s = 0; s < 10; s++) {
-        const tVal = s / 10;
-        const gx = Math.round(x0 + 3 + (w - 6) * tVal);
-        const gy = Math.round(y1 + (y2 - y1) * tVal);
-        ctx.fillRect(gx, gy, 2, 1);
-      }
-    }
+      const yBottom = FLOOR_YS[f];
+      const yTop = FLOOR_YS[f + 1];
 
-    // 5 Trapezoidal Ring-Collar Platforms
+      for (let s = 0; s <= stepsPerFloor; s++) {
+        const frac = s / stepsPerFloor;
+        const y = Math.round(yBottom + (yTop - yBottom) * frac);
+        // Matches sim.js spiral_up helix: PI (cover) -> +PI/2 (front) -> 0 (inner) -> -PI/2 (rear) -> -PI (next cover)
+        const phi = Math.PI - frac * Math.PI * 2;
+        const frontSin = Math.sin(phi);
+        const isFront = frontSin >= 0;
+
+        const xIn = towerX + dir * Math.cos(phi) * innerR;
+        const xOut = towerX + dir * Math.cos(phi) * outerR;
+        const xMid = towerX + dir * Math.cos(phi) * midR;
+        const railY = y - 16;
+
+        if ((pass === "front" && isFront) || (pass === "back" && !isFront)) {
+          const minX = Math.round(Math.min(xIn, xOut));
+          const spanW = Math.max(8, Math.round(Math.abs(xOut - xIn)));
+
+          // Cast shadow onto cylinder wall for front treads
+          if (isFront) {
+            ctx.fillStyle = "rgba(0,0,0,0.34)";
+            ctx.fillRect(minX, y + 4, spanW, 4);
+          }
+
+          // Steel/stone stair tread + beveled riser + under-bracket
+          ctx.fillStyle = darkInk;
+          ctx.fillRect(minX - 1, y - 1, spanW + 2, 7);
+          ctx.fillStyle = isFront ? treadTop : stage.towerDark;
+          ctx.fillRect(minX, y, spanW, 2);
+          ctx.fillStyle = treadFront;
+          ctx.fillRect(minX, y + 2, spanW, 3);
+
+          // Vertical baluster post & helical handrail
+          ctx.fillStyle = darkInk;
+          ctx.fillRect(Math.round(xOut) - 1, railY, 3, 16);
+          ctx.fillStyle = railCol;
+          ctx.fillRect(Math.round(xOut), railY, 1, 15);
+
+          if (prevRailX !== null) {
+            ctx.strokeStyle = darkInk;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(prevRailX, prevRailY);
+            ctx.lineTo(Math.round(xOut), railY);
+            ctx.stroke();
+
+            ctx.strokeStyle = isFront ? "#adb8a9" : "#4e574c";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(prevRailX, prevRailY);
+            ctx.lineTo(Math.round(xOut), railY);
+            ctx.stroke();
+          }
+          prevRailX = Math.round(xOut);
+          prevRailY = railY;
+        } else {
+          prevRailX = null;
+          prevRailY = null;
+        }
+
+        // Keep midR reference available if needed
+        void xMid;
+      }
+      prevRailX = null;
+      prevRailY = null;
+    }
+  }
+
+  _drawFloorLandings(ctx, team, towerX, stage) {
+    const r = p(TOWER_RADIUS);
+    const w = r * 2;
     for (let f = 0; f < FLOOR_YS.length; f++) {
       const fy = p(FLOOR_YS[f]);
-      const cw = w + 12;
+      const cw = w + 38; // wide fortified cover + inner firing landing
       const cx0 = towerX - Math.floor(cw / 2);
 
-      ctx.fillStyle = stage.collarColor;
-      ctx.fillRect(cx0, fy, cw, 5);
-      ctx.fillRect(cx0 + 3, fy + 5, cw - 6, 3);
-
-      // Top highlight + unit color strip
-      ctx.fillStyle = "rgba(255,255,255,0.24)";
-      ctx.fillRect(cx0, fy, cw, 1);
-      ctx.fillStyle = team === 0 ? "#78a86f" : "#c93b2b";
-      ctx.fillRect(cx0 + 4, fy + 3, cw - 8, 1);
-
       ctx.fillStyle = "#0a0d0a";
-      ctx.fillRect(cx0, fy + 5, 3, 1);
-      ctx.fillRect(cx0 + cw - 3, fy + 5, 3, 1);
+      ctx.fillRect(cx0 - 1, fy - 1, cw + 2, 17);
+      ctx.fillStyle = stage.collarColor;
+      ctx.fillRect(cx0, fy, cw, 10);
+      ctx.fillRect(cx0 + 6, fy + 10, cw - 12, 5);
+
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(cx0, fy, cw, 2);
+      ctx.fillStyle = team === 0 ? "#78a86f" : "#c93b2b";
+      ctx.fillRect(cx0 + 8, fy + 5, cw - 16, 2);
     }
   }
 
@@ -704,13 +736,7 @@ export class GameRenderer {
         ? Math.atan2(s.aimY - s.y, Math.abs(TOWER_RIGHT_X - TOWER_LEFT_X))
         : -0.35;
 
-    if (s.state === "spiral_up" || s.state === "spiral_down") {
-      ctx.strokeStyle = s.turboTimer > 0 ? "#78e0c8" : "#a3d497";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sx - 10, sy - 24, 20, 24);
-    }
-
-    drawPixelSoldier(ctx, {
+    drawArticulatedSoldier(ctx, {
       x: sx,
       y: sy,
       facingDir,
@@ -719,17 +745,21 @@ export class GameRenderer {
       weaponId: s.weaponId,
       team: s.team,
       state: s.state,
+      theta: s.theta,
       breath,
       breathAmp,
       aimAngle,
       muzzleFlash: s.muzzleFlash,
       recoil: s.recoil,
       flinch: s.flinch,
-      spiralProgress: s.spiralProgress,
+      peekBlend: s.peekBlend ?? 0,
+      stairPhase: s.stairPhase ?? 0,
       isRear,
       requiresO2: stage.requiresOxygenSuit,
       coldBreath: stage.coldBreath,
       shieldHp: s.shieldHp,
+      hp: s.hp,
+      maxHp: s.maxHp,
       lightFlash,
     });
 
@@ -737,54 +767,51 @@ export class GameRenderer {
   }
 
   _drawSoldierOverhead(ctx, sim, s, sx, sy, isRear) {
-    const oy = sy - 31;
+    const oy = sy - 74;
     const isLocal = s.id === this.localPlayerId;
 
     if (isLocal) {
       ctx.fillStyle = "#a3d497";
-      ctx.fillRect(sx - 2, oy - 7, 4, 2);
-      ctx.fillRect(sx - 1, oy - 5, 2, 2);
+      ctx.fillRect(sx - 4, oy - 14, 8, 3);
+      ctx.fillRect(sx - 2, oy - 11, 4, 3);
     }
 
-    // Crisp 8-bit HP bar
-    const bw = 16;
+    const bw = 32;
     ctx.fillStyle = "#0a0d0a";
-    ctx.fillRect(sx - bw / 2 - 1, oy - 3, bw + 2, 4);
+    ctx.fillRect(sx - bw / 2 - 1, oy - 6, bw + 2, 6);
     const pct = Math.max(0, s.hp / s.maxHp);
     ctx.fillStyle = s.team === 0 ? "#78a86f" : "#c93b2b";
-    ctx.fillRect(sx - bw / 2, oy - 2, Math.round(bw * pct), 2);
+    ctx.fillRect(sx - bw / 2, oy - 5, Math.round(bw * pct), 4);
 
-    // Attack prep bar
     if (s.state === "peeking" && s.prepDuration > 0 && !isRear) {
       const pp = Math.min(1, s.prepTimer / s.prepDuration);
       ctx.fillStyle = "#d4742c";
-      ctx.fillRect(sx - 6, oy - 5, Math.round(12 * pp), 1);
+      ctx.fillRect(sx - 12, oy - 10, Math.round(24 * pp), 2);
     }
 
-    // Aiming sightline & pixel reticle for local player
     if (isLocal && (s.state === "peeking" || s.state === "firing")) {
       const tx = p(sim.getTowerX(1 - s.team));
-      const ty = p(s.aimY - 16);
-      ctx.strokeStyle = "rgba(163, 212, 151, 0.5)";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([2, 3]);
+      const ty = p(s.aimY - 32);
+      ctx.strokeStyle = "rgba(163, 212, 151, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 6]);
       ctx.beginPath();
-      ctx.moveTo(sx + (s.team === 0 ? 8 : -8), sy - 14);
+      ctx.moveTo(sx + (s.team === 0 ? 18 : -18), sy - 32);
       ctx.lineTo(tx, ty);
       ctx.stroke();
       ctx.setLineDash([]);
 
       ctx.strokeStyle = "#a3d497";
-      ctx.strokeRect(tx - 4, ty - 4, 8, 8);
+      ctx.strokeRect(tx - 8, ty - 8, 16, 16);
     }
 
     if ((s.queuedPeek || s.slotBlockedTimer > 0) && isLocal) {
       ctx.fillStyle = "#d4742c";
-      ctx.fillRect(sx - 16, oy - 14, 32, 7);
+      ctx.fillRect(sx - 32, oy - 26, 64, 13);
       ctx.fillStyle = "#0a0d0a";
-      ctx.font = "bold 5px monospace";
+      ctx.font = "bold 9px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(t(this.lang, "turnWait"), sx, oy - 9);
+      ctx.fillText(t(this.lang, "turnWait"), sx, oy - 16);
     }
   }
 
@@ -792,11 +819,10 @@ export class GameRenderer {
     for (const a of sim.airstrikes) {
       const progress = a.t / 1.4;
       if (progress < 0 || progress > 1.2) continue;
-      // Jet dives diagonally from upper corner over target tower!
-      const startX = a.targetTeam === 1 ? 15 : PX_W - 15;
-      const endX = a.targetTeam === 1 ? PX_W - 25 : 25;
+      const startX = a.targetTeam === 1 ? 30 : PX_W - 30;
+      const endX = a.targetTeam === 1 ? PX_W - 50 : 50;
       const jx = startX + (endX - startX) * progress;
-      const jy = 12 + progress * 48;
+      const jy = 26 + progress * 96;
       const ang = a.targetTeam === 1 ? 0.25 : Math.PI - 0.25;
       drawPixelJet(ctx, jx, jy, ang, true);
     }
@@ -808,23 +834,22 @@ export class GameRenderer {
       const y = p(pr.y);
       if (pr.isAirstrikeBomb) {
         ctx.fillStyle = "#262b26";
-        ctx.fillRect(x - 2, y - 2, 4, 4);
+        ctx.fillRect(x - 4, y - 4, 8, 8);
         ctx.fillStyle = "#ff9b3d";
-        ctx.fillRect(x - 1, y - 4, 2, 2);
+        ctx.fillRect(x - 2, y - 8, 4, 4);
       } else if (pr.ammoType === "explosive" || pr.canisterType) {
         ctx.fillStyle = pr.color || "#d4742c";
-        ctx.fillRect(x - 2, y - 2, 4, 4);
+        ctx.fillRect(x - 4, y - 4, 8, 8);
         ctx.fillStyle = "#fff4c2";
-        ctx.fillRect(x, y, 1, 1);
+        ctx.fillRect(x - 1, y - 1, 2, 2);
       } else {
         ctx.fillStyle = pr.color || "#ffd27a";
-        ctx.fillRect(x - 1, y - 1, 3, 2);
+        ctx.fillRect(x - 3, y - 2, 6, 3);
       }
     }
   }
 
   _drawZones(ctx, sim, time) {
-    // M18 Dense Pixel Smoke Clouds
     for (const z of sim.smokeZones) {
       const zx = p(z.x);
       const zy = p(z.y);
@@ -836,14 +861,13 @@ export class GameRenderer {
         const ang = i * 0.63 + time * 0.7;
         const ox = Math.round(zx + Math.cos(ang) * (zr * 0.45));
         const oy = Math.round(zy + Math.sin(ang * 1.3) * (zr * 0.35));
-        const sz = 12 + (i % 4) * 3;
+        const sz = 24 + (i % 4) * 6;
         ctx.fillStyle = i % 2 === 0 ? "#859185" : "#4a524a";
         ctx.fillRect(ox - sz / 2, oy - sz / 2, sz, sz);
       }
       ctx.restore();
     }
 
-    // CS Toxic Olive-Yellow Tear Gas Clouds
     for (const z of sim.gasZones) {
       const zx = p(z.x);
       const zy = p(z.y);
@@ -855,7 +879,7 @@ export class GameRenderer {
         const ang = i * 0.63 - time * 0.9;
         const ox = Math.round(zx + Math.cos(ang) * (zr * 0.42));
         const oy = Math.round(zy + Math.sin(ang * 1.2) * (zr * 0.32));
-        const sz = 11 + (i % 3) * 4;
+        const sz = 22 + (i % 3) * 8;
         ctx.fillStyle = i % 2 === 0 ? "#a8b336" : "#67701d";
         ctx.fillRect(ox - sz / 2, oy - sz / 2, sz, sz);
       }
@@ -866,7 +890,7 @@ export class GameRenderer {
   _drawParticles(ctx) {
     for (const c of this.casings) {
       ctx.fillStyle = "#e6b85c";
-      ctx.fillRect(Math.round(c.x), Math.round(c.y), 2, 1);
+      ctx.fillRect(Math.round(c.x), Math.round(c.y), 4, 2);
     }
 
     for (const pt of this.particles) {
@@ -882,10 +906,10 @@ export class GameRenderer {
     for (const pop of this.popups) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, pop.life * 1.4);
-      ctx.font = pop.big ? "bold 10px monospace" : "bold 7px monospace";
+      ctx.font = pop.big ? "bold 18px monospace" : "bold 13px monospace";
       ctx.textAlign = "center";
       ctx.fillStyle = "#0a0d0a";
-      ctx.fillText(pop.text, Math.round(pop.x) + 1, Math.round(pop.y) + 1);
+      ctx.fillText(pop.text, Math.round(pop.x) + 2, Math.round(pop.y) + 2);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, Math.round(pop.x), Math.round(pop.y));
       ctx.restore();
@@ -899,18 +923,18 @@ export class GameRenderer {
     const cy = p(g.curY);
     ctx.save();
     ctx.strokeStyle = "rgba(163, 212, 151, 0.55)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(sx - 15, sy - 15, 30, 30);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx - 30, sy - 30, 60, 60);
 
     const dx = cx - sx;
     const dy = cy - sy;
     const dist = Math.hypot(dx, dy);
-    const maxR = 14;
+    const maxR = 28;
     const nx = Math.round(dist > maxR ? sx + (dx / dist) * maxR : cx);
     const ny = Math.round(dist > maxR ? sy + (dy / dist) * maxR : cy);
 
     ctx.fillStyle = g.action === "peek" ? "#d4742c" : g.action === "up" || g.action === "down" ? "#a3d497" : "#78a86f";
-    ctx.fillRect(nx - 5, ny - 5, 10, 10);
+    ctx.fillRect(nx - 10, ny - 10, 20, 20);
     ctx.restore();
   }
 }

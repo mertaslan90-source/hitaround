@@ -29,6 +29,7 @@ MAX_FRAME_SIZE = 1024 * 1024  # 1 MB safety limit
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/javascript", ".mjs")
 mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/json", ".json")
 
 

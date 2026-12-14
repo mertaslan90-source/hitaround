@@ -1,15 +1,15 @@
 export const WORLD_W = 450;
 export const WORLD_H = 800;
-export const PX_SCALE = 0.5;
-export const PX_W = Math.round(WORLD_W * PX_SCALE); // 225
-export const PX_H = Math.round(WORLD_H * PX_SCALE); // 400
+export const PX_SCALE = 1.0;
+export const PX_W = Math.round(WORLD_W * PX_SCALE); // 450
+export const PX_H = Math.round(WORLD_H * PX_SCALE); // 800
 
-export const TOWER_LEFT_X = 102;
-export const TOWER_RIGHT_X = 348;
-export const TOWER_RADIUS = 44;
+export const TOWER_LEFT_X = 100;
+export const TOWER_RIGHT_X = 350;
+export const TOWER_RADIUS = 46;
 
 export const FLOORS = 5;
-export const FLOOR_YS = [675, 542, 408, 274, 140];
+export const FLOOR_YS = [676, 542, 408, 274, 140];
 
 export const WEAPONS = [
   {
@@ -368,6 +368,7 @@ export const STAGES = [
     id: 0,
     act: "earth",
     biome: "yellow_stone",
+    bgImage: "/assets/bg/bg_desert.webp",
     liveScene: "desert_tanks",
     name: { tr: "1. Sarı Taş Kale", en: "1. Yellow Stone Keep" },
     sub: { tr: "Çöl Tankları • Dünya", en: "Desert Tanks • Earth" },
@@ -386,6 +387,7 @@ export const STAGES = [
     id: 1,
     act: "earth",
     biome: "jungle",
+    bgImage: "/assets/bg/bg_jungle.webp",
     liveScene: "jungle_heli",
     name: { tr: "2. Yağmurlu Orman", en: "2. Stormy Woodland" },
     sub: { tr: "Helikopter & Yağmur • Dünya", en: "Chopper & Rain • Earth" },
@@ -404,6 +406,7 @@ export const STAGES = [
     id: 2,
     act: "earth",
     biome: "battleship",
+    bgImage: "/assets/bg/bg_battleship.webp",
     liveScene: "battleship_cannons",
     name: { tr: "3. Savaş Gemisi", en: "3. Dreadnought Fleet" },
     sub: { tr: "Top Atışlı Deniz • Dünya", en: "Naval Cannonade • Earth" },
@@ -422,6 +425,7 @@ export const STAGES = [
     id: 3,
     act: "earth",
     biome: "harbor",
+    bgImage: "/assets/bg/bg_city.webp",
     liveScene: "city_bombers",
     name: { tr: "4. Liman Kuleleri", en: "4. Harbor Air Raid" },
     sub: { tr: "Hava Baskını • Dünya", en: "Air Raid Docks • Earth" },
@@ -440,6 +444,7 @@ export const STAGES = [
     id: 4,
     act: "earth",
     biome: "pyramids",
+    bgImage: "/assets/bg/bg_desert.webp",
     liveScene: "desert_tanks",
     name: { tr: "5. Antik Kum Cephesi", en: "5. Sand Tank Front" },
     sub: { tr: "İlerleyen Tanklar • Dünya", en: "Advancing Tanks • Earth" },
@@ -458,6 +463,7 @@ export const STAGES = [
     id: 5,
     act: "earth",
     biome: "glacier",
+    bgImage: "/assets/bg/bg_winter.webp",
     liveScene: "winter_tanks",
     name: { tr: "6. Karlı Şehir Cephesi", en: "6. Frozen Tank Alley" },
     sub: { tr: "Kar, Tank & Soğuk • Dünya", en: "Snow & Tanks • Earth" },
@@ -476,6 +482,7 @@ export const STAGES = [
     id: 6,
     act: "earth",
     biome: "volcano",
+    bgImage: "/assets/bg/bg_city.webp",
     liveScene: "volcano_eruption",
     name: { tr: "7. Volkanik Rafineri", en: "7. Magma Foundry" },
     sub: { tr: "Ateş & Duman • Dünya", en: "Fire & Ash • Earth" },
@@ -494,6 +501,7 @@ export const STAGES = [
     id: 7,
     act: "earth",
     biome: "neon_city",
+    bgImage: "/assets/bg/bg_city.webp",
     liveScene: "city_bombers",
     name: { tr: "8. Bombalanan Şehir", en: "8. Besieged Metropolis" },
     sub: { tr: "Jet Bombardımanı • Dünya", en: "Jet Bombers • Earth" },
@@ -512,6 +520,7 @@ export const STAGES = [
     id: 8,
     act: "earth",
     biome: "hydro_dam",
+    bgImage: "/assets/bg/bg_jungle.webp",
     liveScene: "jungle_heli",
     name: { tr: "9. Yağmurlu Bataklık Barajı", en: "9. Rainy Floodplain" },
     sub: { tr: "Yağmur & Yanan Tank • Dünya", en: "Rain & Armor • Earth" },
@@ -530,6 +539,7 @@ export const STAGES = [
     id: 9,
     act: "earth",
     biome: "launch_pad",
+    bgImage: "/assets/bg/bg_city.webp",
     liveScene: "launch_rockets",
     name: { tr: "10. Fırlatma Rampası", en: "10. Orbital Launch Site" },
     sub: { tr: "Roket Fırlatma • Dünya", en: "Rocket Gantry • Earth" },
@@ -548,6 +558,7 @@ export const STAGES = [
     id: 10,
     act: "sky",
     biome: "cloud_fleet",
+    bgImage: "/assets/bg/bg_battleship.webp",
     liveScene: "sky_dogfight",
     name: { tr: "11. Bulut Hava Filosu", en: "11. Sky Air Armada" },
     sub: { tr: "Hava Çatışması • Gökyüzü", en: "Jet Dogfight • Sky" },
@@ -566,6 +577,7 @@ export const STAGES = [
     id: 11,
     act: "sky",
     biome: "stratosphere",
+    bgImage: "/assets/bg/bg_space.webp",
     liveScene: "stratosphere_jets",
     name: { tr: "12. Stratosfer İstasyonu", en: "12. Stratosphere Ring" },
     sub: { tr: "Atmosfer Sınırı • Gökyüzü", en: "High Altitude • Sky" },
@@ -584,6 +596,7 @@ export const STAGES = [
     id: 12,
     act: "galactic",
     biome: "lunar_orbit",
+    bgImage: "/assets/bg/bg_space.webp",
     liveScene: "lunar_spacebattle",
     name: { tr: "13. Ay Yörüngesi Savaşı", en: "13. Lunar Space Battle" },
     sub: { tr: "Oksijen Tulumu • Galaktik", en: "O2 Suit & Starfighters • Galactic" },
@@ -602,6 +615,7 @@ export const STAGES = [
     id: 13,
     act: "galactic",
     biome: "deep_nebula",
+    bgImage: "/assets/bg/bg_space.webp",
     liveScene: "nebula_spacebattle",
     name: { tr: "14. Galaktik Uzay Muharebesi", en: "14. Deep Nebula Fleet" },
     sub: { tr: "Patlayan Gemiler & Yıldızlar", en: "Exploding Ships & Shooting Stars" },

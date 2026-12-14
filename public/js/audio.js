@@ -255,6 +255,23 @@ class SoundEngine {
     osc.stop(now + 0.16);
   }
 
+  playFootstep(biome = "yellow_stone") {
+    if (!this._canPlay()) return;
+    const now = this.ctx.currentTime;
+    const isMetal = ["battleship", "harbor", "neon_city", "launch_pad", "cloud_fleet", "stratosphere", "lunar_orbit"].includes(biome);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.06);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(isMetal ? 950 : 420, now);
+    filter.Q.value = 1.4;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.055, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.058);
+    src.connect(filter).connect(gain).connect(this.master);
+    src.start(now);
+  }
+
   playKO() {
     if (!this._canPlay()) return;
     const now = this.ctx.currentTime;

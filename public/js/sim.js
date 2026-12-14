@@ -162,6 +162,9 @@ export class GameSimulation {
         spiralTargetFloor: floor,
         spiralProgress: 0,
         spiralDir: i % 2 === 0 ? 1 : -1,
+        stairPhase: 0,
+        stepTimer: 0,
+        peekBlend: 0,
         prepTimer: 0,
         prepDuration: weapon.basePrep * attackPrepMultiplier(skillLevel) * gearBonus.prepSpeedMult,
         fireCooldown: 0,
@@ -241,7 +244,7 @@ export class GameSimulation {
   getSoldierWorldPos(s) {
     const towerX = this.getTowerX(s.team);
     const dir = s.team === 0 ? 1 : -1;
-    const orbitR = TOWER_RADIUS + 13;
+    const orbitR = TOWER_RADIUS + 14;
     const x = towerX + dir * Math.cos(s.theta) * orbitR;
     const depthZ = Math.cos(s.theta);
     const frontSign = Math.sin(s.theta);
@@ -324,6 +327,11 @@ export class GameSimulation {
       s.flinch = Math.max(0, s.flinch - dt * 4.5);
       s.muzzleFlash = Math.max(0, s.muzzleFlash - dt * 14);
       s.slotBlockedTimer = Math.max(0, s.slotBlockedTimer - dt);
+      const wantPeek = s.state === "peeking" || s.state === "firing" ? 1 : 0;
+      s.peekBlend = clamp(s.peekBlend + (wantPeek - s.peekBlend) * Math.min(1, dt * 10), 0, 1);
+      if (s.state === "spiral_up" || s.state === "spiral_down") {
+        s.stairPhase = (s.stairPhase + dt * 15) % 16;
+      }
     }
     this._stepProjectiles(dt, true);
     this._stepZonesOnly(dt);
@@ -486,14 +494,22 @@ export class GameSimulation {
       }
     }
 
-    // Helical climb/descend
+    // Helical climb/descend along the physical 3D spiral staircase (linear tread elevation)
     if (s.state === "spiral_up" || s.state === "spiral_down") {
       const speedMult = (s.turboTimer > 0 ? 1.95 : 1.0) * gearBonus.spiralSpeedMult;
-      const spiralDur = 0.92 / speedMult;
+      const spiralDur = 0.96 / speedMult;
       s.spiralProgress += dt / spiralDur;
+      s.peekBlend = Math.max(0, s.peekBlend - dt * 8);
+
       const p = clamp(s.spiralProgress, 0, 1);
-      const eased = smoothstep(p);
-      s.y = lerp(FLOOR_YS[s.spiralStartFloor], FLOOR_YS[s.spiralTargetFloor], eased);
+      s.y = lerp(FLOOR_YS[s.spiralStartFloor], FLOOR_YS[s.spiralTargetFloor], p);
+      s.stairPhase = p * 16;
+
+      s.stepTimer += dt * speedMult;
+      if (s.stepTimer >= 0.16) {
+        s.stepTimer = 0;
+        this._emit({ type: "footstep", soldierId: s.id, team: s.team });
+      }
 
       const startTheta = this._coverAngleForSlot(s.id);
       s.theta = normalizeAngle(startTheta + s.spiralDir * p * Math.PI * 2);
@@ -504,6 +520,7 @@ export class GameSimulation {
         s.theta = this._coverAngleForSlot(s.id);
         s.state = "cover";
         s.spiralProgress = 0;
+        s.stairPhase = 0;
       }
       return;
     }
@@ -514,6 +531,7 @@ export class GameSimulation {
       s.spiralTargetFloor = s.floor + 1;
       s.spiralProgress = 0;
       s.spiralDir = -1;
+      s.stepTimer = 0.12;
       s.queuedPeek = false;
       s.prepTimer = 0;
       s.burstRemaining = 0;
@@ -527,6 +545,7 @@ export class GameSimulation {
       s.spiralTargetFloor = s.floor - 1;
       s.spiralProgress = 0;
       s.spiralDir = 1;
+      s.stepTimer = 0.12;
       s.queuedPeek = false;
       s.prepTimer = 0;
       s.burstRemaining = 0;
@@ -555,6 +574,7 @@ export class GameSimulation {
       s.aimY = this._computeSmartAim(s, inp.aimY);
       const peekMoveSpeed = (14.5 * gearBonus.peekSpeedMult) / attackPrepMultiplier(s.skillLevel) ** 0.35;
       s.theta = this._moveTowardFront(s.theta, 0, peekMoveSpeed * dt);
+      s.peekBlend = clamp(s.peekBlend + dt * 9.5, 0, 1);
 
       if (Math.abs(s.theta) < 0.25) {
         if (s.state === "peeking") {
@@ -578,6 +598,7 @@ export class GameSimulation {
 
   _stayInCover(s, dt, gearBonus) {
     s.state = "cover";
+    s.peekBlend = clamp(s.peekBlend - dt * 9.0, 0, 1);
     const coverAngle = this._coverAngleForSlot(s.id);
     const retreatSpeed = 16.0 * (gearBonus?.peekSpeedMult || 1.0);
     s.theta = this._moveTowardFront(s.theta, coverAngle, retreatSpeed * dt);

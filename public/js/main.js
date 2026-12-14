@@ -244,6 +244,8 @@ function handleSimEvent(evt) {
     if (evt.attackerId === localSlot || evt.targetId === localSlot) sound.playHit();
   } else if (evt.type === "spiral") {
     if (evt.soldierId === localSlot) sound.playSpiral();
+  } else if (evt.type === "footstep") {
+    if (evt.soldierId === localSlot) sound.playFootstep(getStage(sim.stageIndex).biome);
   } else if (evt.type === "airstrike_call") {
     sound.playAirStrikeCall();
   } else if (evt.type === "bomb_whistle") {
