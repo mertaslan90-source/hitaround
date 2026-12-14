@@ -1,0 +1,20 @@
+{
+  "name": "hitaround",
+  "version": "1.0.0",
+  "description": "HITAROUND — 2v2 Cylindrical Tower Tactical Shooter (Mobile & Desktop Online)",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "start:python": "python3 server.py"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "@netlify/server": "^0.1.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
