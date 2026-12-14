@@ -122,6 +122,14 @@ async def run_tests() -> None:
             status, _, body = await http_request("127.0.0.1", port, "GET", "/js/main.js")
             assert status == 200 and b"GameSimulation" in body
 
+            status, _, body = await http_request("127.0.0.1", port, "GET", "/healthz")
+            assert status == 200 and json.loads(body.decode("utf-8")).get("ok") is True
+
+            status, opt_headers, _ = await http_request("127.0.0.1", port, "OPTIONS", "/api/leaderboard")
+            assert status == 204
+            assert opt_headers.get("access-control-allow-origin") == "*"
+            assert "POST" in opt_headers.get("access-control-allow-methods", "")
+
             status, _, body = await http_request("127.0.0.1", port, "GET", "/api/stats")
             assert status == 200
             stats = json.loads(body.decode("utf-8"))

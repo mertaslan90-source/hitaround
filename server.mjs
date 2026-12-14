@@ -371,14 +371,27 @@ export function createRoomHub() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const hub = createRoomHub();
+  const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  };
   const server = http.createServer((req, res) => {
     const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, corsHeaders);
+      return res.end();
+    }
+    if (req.method === "GET" && urlPath === "/healthz") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", ...corsHeaders });
+      return res.end('{"ok":true}');
+    }
     if (req.method === "GET" && urlPath === "/api/stats") {
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", ...corsHeaders });
       return res.end(JSON.stringify(hub.stats()));
     }
     if (req.method === "GET" && urlPath === "/api/leaderboard") {
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", ...corsHeaders });
       return res.end(JSON.stringify({ entries: loadLeaderboard() }));
     }
     if (req.method === "POST" && urlPath === "/api/leaderboard") {
@@ -387,10 +400,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       req.on("end", () => {
         try {
           const entries = upsertLeaderboard(JSON.parse(body || "{}"));
-          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", ...corsHeaders });
           res.end(JSON.stringify({ entries }));
         } catch {
-          res.writeHead(400, { "Content-Type": "application/json" });
+          res.writeHead(400, { "Content-Type": "application/json", ...corsHeaders });
           res.end('{"error":"Invalid JSON"}');
         }
       });

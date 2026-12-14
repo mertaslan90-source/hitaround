@@ -238,7 +238,7 @@ function finishMatch(evt) {
   });
 
   // Sync leaderboard if online
-  fetch("/api/leaderboard", {
+  fetch(`${net.getApiBaseUrl()}/api/leaderboard`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -495,7 +495,7 @@ async function renderLeaderboard() {
   const list = document.getElementById("leaderboard-list");
   list.innerHTML = "<p class='muted-note'>...</p>";
   try {
-    const res = await fetch("/api/leaderboard");
+    const res = await fetch(`${net.getApiBaseUrl()}/api/leaderboard`);
     const data = await res.json();
     const entries = data.entries || [];
     list.innerHTML = "";
@@ -710,7 +710,9 @@ document.getElementById("btn-join-room").addEventListener("click", () => {
 
 document.getElementById("btn-copy-invite").addEventListener("click", () => {
   if (!currentRoom) return;
-  const url = `${window.location.origin}/?room=${currentRoom.code}`;
+  const srv = net.getShareServerParam();
+  const suffix = srv ? `&server=${encodeURIComponent(srv)}` : "";
+  const url = `${window.location.origin}/?room=${currentRoom.code}${suffix}`;
   navigator.clipboard?.writeText(url).catch(() => {});
   const btn = document.getElementById("btn-copy-invite");
   btn.textContent = t(profile.lang, "copied");

@@ -665,6 +665,14 @@ class GameServer:
 
     async def _handle_http(self, method: str, path: str, body: bytes, writer: asyncio.StreamWriter) -> None:
         try:
+            if method == "OPTIONS":
+                await send_http_response(writer, 204, "text/plain", b"")
+                return
+
+            if method == "GET" and path == "/healthz":
+                await send_http_response(writer, 200, "application/json", b'{"ok":true}')
+                return
+
             if method == "GET" and path == "/api/stats":
                 data = {
                     "onlinePlayers": len(self.clients),
@@ -731,6 +739,7 @@ async def send_http_response(
 ) -> None:
     reasons = {
         200: "OK",
+        204: "No Content",
         400: "Bad Request",
         403: "Forbidden",
         404: "Not Found",
@@ -744,6 +753,8 @@ async def send_http_response(
         f"Content-Length: {len(body)}\r\n"
         f"Cache-Control: {cache}\r\n"
         "Access-Control-Allow-Origin: *\r\n"
+        "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+        "Access-Control-Allow-Headers: Content-Type\r\n"
         "Connection: close\r\n\r\n"
     ).encode("ascii")
     writer.write(header + body)

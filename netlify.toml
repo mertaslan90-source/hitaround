@@ -1,2 +1,3 @@
 [build]
   publish = "public"
+  command = "if [ -n \"$MULTIPLAYER_SERVER_URL\" ]; then printf 'export const DEFAULT_MULTIPLAYER_SERVER = \"%s\";\\n' \"$MULTIPLAYER_SERVER_URL\" > public/js/serverConfig.js; fi"

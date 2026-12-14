@@ -1,3 +1,5 @@
+import { DEFAULT_MULTIPLAYER_SERVER } from "./serverConfig.js";
+
 export class NetClient {
   constructor() {
     this.ws = null;
@@ -10,6 +12,51 @@ export class NetClient {
     this.reconnectTimer = null;
     this.pingInterval = null;
     this.lastProfile = null;
+    const resolved = this._resolveEndpoints();
+    this.wsUrl = resolved.wsUrl;
+    this.apiBase = resolved.apiBase;
+    this.externalQueryParam = resolved.externalQueryParam;
+  }
+
+  _resolveEndpoints() {
+    const params = new URLSearchParams(window.location.search);
+    const queryServer = (params.get("server") || "").trim();
+    const configured = (queryServer || DEFAULT_MULTIPLAYER_SERVER || "").trim();
+
+    if (!configured) {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return {
+        wsUrl: `${proto}//${window.location.host}/ws`,
+        apiBase: "",
+        externalQueryParam: "",
+      };
+    }
+
+    let wsUrl = configured;
+    if (wsUrl.startsWith("http://") || wsUrl.startsWith("https://")) {
+      wsUrl = wsUrl.replace(/^http/, "ws").replace(/\/+$/, "") + "/ws";
+    } else if (!wsUrl.endsWith("/ws")) {
+      wsUrl = wsUrl.replace(/\/+$/, "") + "/ws";
+    }
+
+    const apiBase = wsUrl
+      .replace(/^ws:/, "http:")
+      .replace(/^wss:/, "https:")
+      .replace(/\/ws$/, "");
+
+    return {
+      wsUrl,
+      apiBase,
+      externalQueryParam: queryServer,
+    };
+  }
+
+  getApiBaseUrl() {
+    return this.apiBase;
+  }
+
+  getShareServerParam() {
+    return this.externalQueryParam;
   }
 
   on(type, fn) {
@@ -30,19 +77,12 @@ export class NetClient {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
-    const params = new URLSearchParams(window.location.search);
-    const customServer = params.get("server");
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    let url = `${proto}//${window.location.host}/ws`;
-    if (customServer) {
-      if (customServer.startsWith("ws://") || customServer.startsWith("wss://")) {
-        url = customServer;
-      } else {
-        url = customServer.replace(/^http/, "ws").replace(/\/+$/, "") + "/ws";
-      }
-    }
+    const resolved = this._resolveEndpoints();
+    this.wsUrl = resolved.wsUrl;
+    this.apiBase = resolved.apiBase;
+    this.externalQueryParam = resolved.externalQueryParam;
     try {
-      this.ws = new WebSocket(url);
+      this.ws = new WebSocket(this.wsUrl);
     } catch {
       this.connected = false;
       this._emit("connection", { connected: false });

@@ -1,7 +1,10 @@
 services:
   - type: web
-    name: hitaround
+    name: hitaround-server
     runtime: python
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /healthz
     buildCommand: ""
     startCommand: python3 server.py
     envVars:
